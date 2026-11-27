@@ -20,7 +20,7 @@ import { ChamberPhysics, RUN_SPEED, SPRINT_SPEED, STEP } from './physics/chamber
 import { composerSamplesForTier, GateDisplay, targetSettings } from './portal/display'
 import { type ColorKey, warpVelocity } from './portal/math'
 import { buildRoom, cutawayWalls } from './scene/room'
-import { buildSpaceObservatory } from './scene/space-dome'
+import { buildChamberBiome } from './scene/biome-domes'
 import { loadAssets } from './scene/assets'
 import { floorReflection } from './scene/floor-reflection'
 import { dropperFeed } from './scene/dropper-feed'
@@ -89,7 +89,7 @@ async function start(level: Chamber, advanceToPlay = false, loaded?: Awaited<Ret
   scene.environmentIntensity = 0.68
   pmrem.dispose()
   const syncScene = buildRoom(scene, level, assets),
-    spaceDome = level.id === 'chamber08' ? buildSpaceObservatory(scene, level, scene) : null,
+    spaceDome = buildChamberBiome(scene, level, scene),
     atmosphere = makeAtmosphere(scene, level, true, assets.cube),
     feed = dropperFeed(scene, level),
     gateDisplay = new GateDisplay(scene, r),
