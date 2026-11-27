@@ -113,6 +113,66 @@ export function transportFixtures(scene: T.Scene, level: Chamber, assets: Assets
       scene.add(beam)
     }
 
+    // Recessed underwater Aperture floodlights + soft floor light pools so bright submerged
+    // light bars visibly bend, ripple, and shimmer through the Snell's Law water refraction.
+    if (spanX >= 3 && spanZ >= 3 && waterY - floorY >= 0.22) {
+      const housingMat = new T.MeshStandardMaterial({ color: 0x1a1f22, roughness: 0.38, metalness: 0.72 })
+      const cyanLensMat = new T.MeshBasicMaterial({ color: new T.Color(0.55, 2.35, 2.85) })
+      const warmLensMat = new T.MeshBasicMaterial({ color: new T.Color(2.75, 1.38, 0.42) })
+      const makePoolMat = (rgb: [number, number, number]) =>
+        new T.ShaderMaterial({
+          transparent: true,
+          depthWrite: false,
+          blending: T.AdditiveBlending,
+          uniforms: { uCol: { value: new T.Color(...rgb) } },
+          vertexShader: `varying vec2 vUv; void main(){ vUv = uv * 2.0 - 1.0; gl_Position = projectionMatrix * modelViewMatrix * vec4(position, 1.0); }`,
+          fragmentShader: `uniform vec3 uCol; varying vec2 vUv;
+            void main(){
+              float r2 = dot(vUv, vUv);
+              float glow = exp(-r2 * 3.8) * smoothstep(1.0, 0.15, r2);
+              gl_FragColor = vec4(uCol * glow, glow * 0.45);
+              #include <tonemapping_fragment>
+              #include <colorspace_fragment>
+            }`,
+        })
+      const cyanPoolMat = makePoolMat([0.16, 0.72, 0.88])
+      const warmPoolMat = makePoolMat([0.85, 0.44, 0.14])
+      const housingGeo = new T.BoxGeometry(0.92, 0.055, 0.24)
+      const lensGeo = new T.PlaneGeometry(0.80, 0.14)
+      const poolGeo = new T.PlaneGeometry(3.2, 2.4)
+      const lampY = floorY + 0.028
+      const cols = spanX >= 9 ? [-spanX * 0.36, 0, spanX * 0.36] : [-spanX * 0.25, spanX * 0.25]
+      const rows = Math.max(2, Math.min(4, Math.floor(spanZ / 4.0)))
+      let lampIndex = 0
+      for (let r = 0; r < rows; r++) {
+        const zOff = (r + 0.5) / rows - 0.5
+        const lz = cz + zOff * (spanZ - 2.2)
+        for (const xOff of cols) {
+          const lx = cx + xOff
+          const warm = (lampIndex % 5) === 2
+          const housing = new T.Mesh(housingGeo, housingMat)
+          housing.position.set(lx, lampY, lz)
+          scene.add(housing)
+          const lens = new T.Mesh(lensGeo, warm ? warmLensMat : cyanLensMat)
+          lens.rotation.x = -Math.PI / 2
+          lens.position.set(lx, lampY + 0.029, lz)
+          scene.add(lens)
+          const pool = new T.Mesh(poolGeo, warm ? warmPoolMat : cyanPoolMat)
+          pool.rotation.x = -Math.PI / 2
+          pool.position.set(lx, floorY + 0.008, lz)
+          scene.add(pool)
+          lampIndex++
+        }
+      }
+      // Two low-cost underwater point lights to uplight the curved steel pipes, collars & wet pit walls
+      const lightY = Math.min(waterY - 0.08, floorY + 0.34)
+      for (const zFrac of [-0.26, 0.26]) {
+        const pt = new T.PointLight(0x4fd8f2, 3.2, Math.max(7.5, Math.min(spanX, spanZ) * 0.9), 2)
+        pt.position.set(cx, lightY, cz + zFrac * spanZ)
+        scene.add(pt)
+      }
+    }
+
     // Neutral dark wet pit-wall liner below waterY + organic 7 cm gradient wet-band with faint mineral scale line.
     const subWallMat = new T.MeshStandardMaterial({
       color: 0x262b2d,
