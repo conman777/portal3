@@ -79,22 +79,27 @@ export function floorReflection(scene: T.Scene, level: Chamber) {
           float kmag = length(k);
           // Deep/capillary dispersion omega = sqrt(g*k + (sigma/rho)*k^3)
           float omega = sqrt(9.81 * kmag + 0.000074 * kmag * kmag * kmag);
-          // Target ~0.042 RMS slope distributed across macro swells + 8-30 cm capillary ripples
-          float a = 0.0115 / pow(kmag, 1.48);
+          // Lively ~0.075 RMS slope across macro swells + 8-30 cm capillary ripples for vivid refraction
+          float a = 0.0195 / pow(kmag, 1.42);
           float phi = float(i) * 2.3999632;
-          float ph = dot(k, p) - omega * uTime * 0.52 + phi;
+          float ph = dot(k, p) - omega * uTime * 0.58 + phi;
           float s = sin(ph);
           float c = cos(ph);
           h += a * s;
           grad += a * k * c;
-          float d2 = -a * s;
-          hxx += d2 * k.x * k.x;
-          hzz += d2 * k.y * k.y;
-          hxz += d2 * k.x * k.y;
+          // Only macro-to-medium waves (i < 12) form floor caustics; fine capillary ripples shimmer
+          // the surface normal without creating aliased foldover contour rings.
+          if (i < 12) {
+            float d2 = -a * s;
+            hxx += d2 * k.x * k.x;
+            hzz += d2 * k.y * k.y;
+            hxz += d2 * k.x * k.y;
+          }
         }
-        float c = uFocus;
-        float det = (1.0 + c * hxx) * (1.0 + c * hzz) - c * c * hxz * hxz;
-        float caustic = min(1.0 / max(abs(det), 0.18), 4.5);
+        // Smooth, foldover-free Laplacian caustic convergence (luminous web, zero det=0 contour loops)
+        float conv = clamp(-(hxx + hzz) * uFocus * 0.26, -1.4, 1.8);
+        float ridge = smoothstep(0.05, 1.35, conv);
+        float caustic = clamp(0.62 + 0.42 * exp(conv * 0.65) + 0.85 * ridge * ridge, 0.48, 2.85);
         gl_FragColor = vec4(grad, h, caustic);
       }`,
   })

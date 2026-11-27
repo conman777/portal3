@@ -113,12 +113,37 @@ export function transportFixtures(scene: T.Scene, level: Chamber, assets: Assets
       scene.add(beam)
     }
 
-    // Recessed underwater Aperture floodlights + soft floor light pools so bright submerged
-    // light bars visibly bend, ripple, and shimmer through the Snell's Law water refraction.
-    if (spanX >= 3 && spanZ >= 3 && waterY - floorY >= 0.22) {
-      const housingMat = new T.MeshStandardMaterial({ color: 0x1a1f22, roughness: 0.38, metalness: 0.72 })
-      const cyanLensMat = new T.MeshBasicMaterial({ color: new T.Color(0.55, 2.35, 2.85) })
-      const warmLensMat = new T.MeshBasicMaterial({ color: new T.Color(2.75, 1.38, 0.42) })
+    // Underwater Aperture lighting: recessed center-channel floor uplights placed strictly
+    // between structural tie beams (zero pipe/beam overlap) + submerged wall-mounted pool
+    // floodlights + soft 3D volumetric light cones scattering through the water column.
+    const pitSides: [number, number, number, number][] = []
+    for (const axis of [0, 2] as const) {
+      const along = axis === 0 ? 2 : 0
+      for (const low of [true, false]) {
+        const edge = low ? min[axis] : max[axis]
+        const adjacent = basins.filter(other => other !== zone && other.max[1] === waterY
+          && Math.abs((low ? other.max[axis] : other.min[axis]) - edge) < .001)
+          .sort((a,b) => a.min[along] - b.min[along])
+        let start = min[along]
+        const addSide = (end: number) => {
+          if (end <= start) return
+          const mid = (start + end) / 2, inset = edge + (low ? .015 : -.015)
+          pitSides.push(axis === 0 ? [inset, mid, end-start, low ? Math.PI/2 : -Math.PI/2]
+            : [mid, inset, end-start, low ? 0 : Math.PI])
+        }
+        for (const other of adjacent) {
+          addSide(Math.min(max[along], other.min[along]))
+          start = Math.max(start, other.max[along])
+        }
+        addSide(max[along])
+      }
+    }
+
+    const waterDepth = waterY - floorY
+    if (spanX >= 3 && spanZ >= 3 && waterDepth >= 0.22) {
+      const housingMat = new T.MeshStandardMaterial({ color: 0x181d20, roughness: 0.34, metalness: 0.78 })
+      const cyanLensMat = new T.MeshBasicMaterial({ color: new T.Color(0.55, 2.55, 3.1) })
+      const warmLensMat = new T.MeshBasicMaterial({ color: new T.Color(2.9, 1.42, 0.42) })
       const makePoolMat = (rgb: [number, number, number]) =>
         new T.ShaderMaterial({
           transparent: true,
@@ -129,45 +154,125 @@ export function transportFixtures(scene: T.Scene, level: Chamber, assets: Assets
           fragmentShader: `uniform vec3 uCol; varying vec2 vUv;
             void main(){
               float r2 = dot(vUv, vUv);
-              float glow = exp(-r2 * 3.8) * smoothstep(1.0, 0.15, r2);
-              gl_FragColor = vec4(uCol * glow, glow * 0.45);
-              #include <tonemapping_fragment>
-              #include <colorspace_fragment>
+              float glow = exp(-r2 * 3.4) * smoothstep(1.0, 0.12, r2);
+              gl_FragColor = vec4(uCol * glow, glow * 0.48);
             }`,
         })
-      const cyanPoolMat = makePoolMat([0.16, 0.72, 0.88])
-      const warmPoolMat = makePoolMat([0.85, 0.44, 0.14])
-      const housingGeo = new T.BoxGeometry(0.92, 0.055, 0.24)
-      const lensGeo = new T.PlaneGeometry(0.80, 0.14)
-      const poolGeo = new T.PlaneGeometry(3.2, 2.4)
-      const lampY = floorY + 0.028
-      const cols = spanX >= 9 ? [-spanX * 0.36, 0, spanX * 0.36] : [-spanX * 0.25, spanX * 0.25]
-      const rows = Math.max(2, Math.min(4, Math.floor(spanZ / 4.0)))
+      const makeConeMat = (rgb: [number, number, number]) =>
+        new T.ShaderMaterial({
+          transparent: true,
+          depthWrite: false,
+          side: T.DoubleSide,
+          blending: T.AdditiveBlending,
+          uniforms: { uCol: { value: new T.Color(...rgb) } },
+          vertexShader: `varying vec2 vUv; varying vec3 vNormalV, vViewDir;
+            void main(){
+              vUv = uv;
+              vec4 mv = modelViewMatrix * vec4(position, 1.0);
+              vNormalV = normalize(normalMatrix * normal);
+              vViewDir = normalize(-mv.xyz);
+              gl_Position = projectionMatrix * mv;
+            }`,
+          fragmentShader: `uniform vec3 uCol; varying vec2 vUv; varying vec3 vNormalV, vViewDir;
+            void main(){
+              // vUv.y = 0 at narrow emitter mouth, 1 at wide far end; polynomial falloff avoids pow(0,x) NaNs on Metal
+              float t = clamp(vUv.y, 0.0, 1.0);
+              float invT = 1.0 - t;
+              float axial = smoothstep(0.0, 0.16, t) * invT * invT;
+              float ndv = clamp(abs(dot(normalize(vNormalV), normalize(vViewDir))), 0.0, 1.0);
+              float alpha = axial * ndv * ndv * 0.28;
+              gl_FragColor = vec4(uCol * alpha * 1.45, alpha);
+            }`,
+        })
+      const cyanPoolMat = makePoolMat([0.14, 0.72, 0.90])
+      const warmPoolMat = makePoolMat([0.88, 0.44, 0.14])
+      const cyanConeMat = makeConeMat([0.22, 0.88, 1.0])
+      const warmConeMat = makeConeMat([1.0, 0.56, 0.20])
+
+      // 1) Circular recessed floor uplights strictly in open bays between transverse tie beams
+      const beamZs: number[] = []
+      for (let k = 0; k < beamCount; k++) {
+        beamZs.push(cz + ((k + 0.5) / beamCount - 0.5) * (spanZ - 1.2))
+      }
+      const bayZs: number[] = []
+      if (beamZs.length >= 2) {
+        for (let k = 0; k < beamZs.length - 1; k++) bayZs.push((beamZs[k] + beamZs[k + 1]) * 0.5)
+        // Also place lights in outer bays if roomy enough
+        const outerLow = (min[2] + beamZs[0]) * 0.5
+        const outerHigh = (beamZs[beamZs.length - 1] + max[2]) * 0.5
+        if (beamZs[0] - min[2] > 1.35) bayZs.unshift(outerLow)
+        if (max[2] - beamZs[beamZs.length - 1] > 1.35) bayZs.push(outerHigh)
+      } else {
+        bayZs.push(cz)
+      }
+
+      const bezelGeo = new T.CylinderGeometry(0.24, 0.27, 0.048, 20)
+      const lensDiscGeo = new T.CircleGeometry(0.18, 20)
+      const poolGeo = new T.PlaneGeometry(3.4, 3.4)
+      const upConeH = Math.max(0.22, waterDepth - 0.05)
+      const upConeGeo = new T.CylinderGeometry(0.62, 0.17, upConeH, 20, 1, true)
+      const floorCols = spanX >= 10 ? [-spanX * 0.40, 0, spanX * 0.40] : [0]
       let lampIndex = 0
-      for (let r = 0; r < rows; r++) {
-        const zOff = (r + 0.5) / rows - 0.5
-        const lz = cz + zOff * (spanZ - 2.2)
-        for (const xOff of cols) {
+      for (const lz of bayZs) {
+        for (const xOff of floorCols) {
           const lx = cx + xOff
-          const warm = (lampIndex % 5) === 2
-          const housing = new T.Mesh(housingGeo, housingMat)
-          housing.position.set(lx, lampY, lz)
-          scene.add(housing)
-          const lens = new T.Mesh(lensGeo, warm ? warmLensMat : cyanLensMat)
+          const warm = lampIndex === Math.floor(bayZs.length * floorCols.length * 0.5)
+          const bezel = new T.Mesh(bezelGeo, housingMat)
+          bezel.position.set(lx, floorY + 0.024, lz)
+          scene.add(bezel)
+          const lens = new T.Mesh(lensDiscGeo, warm ? warmLensMat : cyanLensMat)
           lens.rotation.x = -Math.PI / 2
-          lens.position.set(lx, lampY + 0.029, lz)
+          lens.position.set(lx, floorY + 0.05, lz)
           scene.add(lens)
           const pool = new T.Mesh(poolGeo, warm ? warmPoolMat : cyanPoolMat)
           pool.rotation.x = -Math.PI / 2
           pool.position.set(lx, floorY + 0.008, lz)
           scene.add(pool)
+          const cone = new T.Mesh(upConeGeo, warm ? warmConeMat : cyanConeMat)
+          cone.position.set(lx, floorY + 0.05 + upConeH * 0.5, lz)
+          scene.add(cone)
           lampIndex++
         }
       }
-      // Two low-cost underwater point lights to uplight the curved steel pipes, collars & wet pit walls
+
+      // 2) Submerged wall-mounted Aperture pool floodlights shining inward across the pipes
+      const wallFrameGeo = new T.BoxGeometry(0.68, 0.14, 0.04)
+      const wallLensGeo = new T.PlaneGeometry(0.58, 0.085)
+      const wallConeLen = Math.min(2.6, Math.min(spanX, spanZ) * 0.36)
+      const wallConeGeo = new T.CylinderGeometry(0.58, 0.14, wallConeLen, 18, 1, true)
+      wallConeGeo.rotateX(Math.PI / 2)
+      const wallLampY = floorY + waterDepth * 0.52
+      let wallLampIdx = 0
+      for (const [bx, bz, bw, rotY] of pitSides) {
+        if (bw < 3.4) continue
+        const count = Math.min(3, Math.max(1, Math.floor(bw / 4.2)))
+        const nx = Math.sin(rotY), nz = Math.cos(rotY)
+        const tx = Math.cos(rotY), tz = -Math.sin(rotY)
+        for (let i = 0; i < count; i++) {
+          const alongOff = ((i + 0.5) / count - 0.5) * (bw - 1.8)
+          const wx = bx + tx * alongOff
+          const wz = bz + tz * alongOff
+          const warm = (wallLampIdx % 5) === 3
+          const frame = new T.Mesh(wallFrameGeo, housingMat)
+          frame.position.set(wx + nx * 0.015, wallLampY, wz + nz * 0.015)
+          frame.rotation.y = rotY
+          scene.add(frame)
+          const wLens = new T.Mesh(wallLensGeo, warm ? warmLensMat : cyanLensMat)
+          wLens.position.set(wx + nx * 0.038, wallLampY, wz + nz * 0.038)
+          wLens.rotation.y = rotY
+          scene.add(wLens)
+          const wCone = new T.Mesh(wallConeGeo, warm ? warmConeMat : cyanConeMat)
+          wCone.position.set(wx + nx * (0.06 + wallConeLen * 0.5), wallLampY - 0.04, wz + nz * (0.06 + wallConeLen * 0.5))
+          wCone.rotation.y = rotY
+          scene.add(wCone)
+          wallLampIdx++
+        }
+      }
+
+      // 3) Low-cost underwater point lights uplighting the curved steel pipes, collars & wet pit walls
       const lightY = Math.min(waterY - 0.08, floorY + 0.34)
       for (const zFrac of [-0.26, 0.26]) {
-        const pt = new T.PointLight(0x4fd8f2, 3.2, Math.max(7.5, Math.min(spanX, spanZ) * 0.9), 2)
+        const pt = new T.PointLight(0x4fd8f2, 3.6, Math.max(8.0, Math.min(spanX, spanZ) * 0.95), 2)
         pt.position.set(cx, lightY, cz + zFrac * spanZ)
         scene.add(pt)
       }
@@ -205,28 +310,6 @@ export function transportFixtures(scene: T.Scene, level: Chamber, assets: Assets
     })
     const bandH = 0.085
     const bandY = waterY + bandH * 0.48
-    const pitSides: [number, number, number, number][] = []
-    for (const axis of [0, 2] as const) {
-      const along = axis === 0 ? 2 : 0
-      for (const low of [true, false]) {
-        const edge = low ? min[axis] : max[axis]
-        const adjacent = basins.filter(other => other !== zone && other.max[1] === waterY
-          && Math.abs((low ? other.max[axis] : other.min[axis]) - edge) < .001)
-          .sort((a,b) => a.min[along] - b.min[along])
-        let start = min[along]
-        const addSide = (end: number) => {
-          if (end <= start) return
-          const mid = (start + end) / 2, inset = edge + (low ? .015 : -.015)
-          pitSides.push(axis === 0 ? [inset, mid, end-start, low ? Math.PI/2 : -Math.PI/2]
-            : [mid, inset, end-start, low ? 0 : Math.PI])
-        }
-        for (const other of adjacent) {
-          addSide(Math.min(max[along], other.min[along]))
-          start = Math.max(start, other.max[along])
-        }
-        addSide(max[along])
-      }
-    }
     for (const [bx, bz, bw, rotY] of pitSides) {
       const subWall = new T.Mesh(new T.PlaneGeometry(bw, subH), subWallMat)
       subWall.position.set(bx, subY, bz)
@@ -344,9 +427,11 @@ export function transportFixtures(scene: T.Scene, level: Chamber, assets: Assets
           '#include <opaque_fragment>',
           `
           vec3 V = normalize(cameraPosition - vWaterWorld);
-          float ndv = max(dot(wN, V), 0.0);
-          // Honest water Schlick Fresnel (IOR 1.333 -> F0 = 0.02, zero fudge)
-          float F = 0.02 + 0.98 * pow(1.0 - ndv, 5.0);
+          float ndv = clamp(dot(wN, V), 0.0, 1.0);
+          float oneMinusNdv = 1.0 - ndv;
+          float om2 = oneMinusNdv * oneMinusNdv;
+          // Honest water Schlick Fresnel (IOR 1.333 -> F0 = 0.02, polynomial avoids pow(0,5) NaN)
+          float F = 0.02 + 0.98 * om2 * om2 * oneMinusNdv;
 
           // Room-box parallax HDR reflection: contact-sharp at walls, naturally stretched vertical light streaks at distance
           vec3 refl = outgoingLight;
@@ -366,13 +451,16 @@ export function transportFixtures(scene: T.Scene, level: Chamber, assets: Assets
             }
           }
 
-          // Reconstructed 3D underwater hit + display-rate unified caustics + physical Beer-Lambert medium
+          // Reconstructed 3D underwater hit + lively liquid Snell refraction + RGB chromatic dispersion + smooth caustics
           vec3 body = vec3(0.015, 0.032, 0.036);
           float hasRefr = 0.0;
           if (uHasRefract > 0.5 && vRefractClip.w > 0.001) {
             vec2 refrBase = clamp(vRefractClip.xy / vRefractClip.w * 0.5 + 0.5, vec2(0.002), vec2(0.998));
-            vec3 bentRay = refract(-V, wN, 1.0 / 1.333);
-            float travel = uBasinDepth / max(0.28, -bentRay.y);
+            // Lively refraction normal so submerged floodlights & pipes visibly ripple and bend
+            vec3 refrN = normalize(vec3(-slope.x * 2.1, 1.0, -slope.y * 2.1));
+            if (dot(-V, refrN) > -0.02) refrN = vec3(0.0, 1.0, 0.0);
+            vec3 bentRay = refract(-V, refrN, 1.0 / 1.333);
+            float travel = uBasinDepth / max(0.32, -bentRay.y);
             vec4 projHit = uRefractMatrix * vec4(vWaterWorld + bentRay * travel, 1.0);
             vec2 ruv = clamp(projHit.xy / max(projHit.w, 1e-4) * 0.5 + 0.5, vec2(0.002), vec2(0.998));
             float rawDepth = texture2D(uWaterDepthTex, ruv).r;
@@ -385,13 +473,22 @@ export function transportFixtures(scene: T.Scene, level: Chamber, assets: Assets
             }
             float dBelow = max(vWaterWorld.y - hit.y, 0.0);
             float path = min(distance(hit, vWaterWorld), 8.0);
-            vec3 Lb = textureLod(uWaterRefract, ruv, min(1.2, path * 0.32)).rgb;
+            float refrLod = min(0.95, path * 0.24);
+            // Physical subtle chromatic dispersion along the refracted ray offset (crisp shimmer, zero rainbow fringe)
+            vec2 disp = (ruv - refrBase) * 0.045;
+            vec2 ruvR = clamp(ruv - disp, vec2(0.002), vec2(0.998));
+            vec2 ruvB = clamp(ruv + disp, vec2(0.002), vec2(0.998));
+            vec3 Lb = vec3(
+              textureLod(uWaterRefract, ruvR, refrLod).r,
+              textureLod(uWaterRefract, ruv,  refrLod).g,
+              textureLod(uWaterRefract, ruvB, refrLod).b
+            );
 
-            // Unified display-rate Jacobian caustic net projected across floor, pipes, saddles & pit walls
+            // Unified display-rate smooth caustic net projected across floor, pipes, saddles & pit walls
             vec2 cPos = hit.xz + vec2(0.18, 0.14) * dBelow;
             float c1 = texture2D(uWaveAtlas, cPos / 3.0).a;
             float c2 = texture2D(uWaveAtlas, (ROT37 * cPos) / 1.85).a;
-            float caustic = mix(1.0, 0.62 + 0.38 * (c1 * 0.65 + c2 * 0.35), smoothstep(0.0, 0.14, dBelow));
+            float caustic = mix(1.0, 0.58 + 0.42 * (c1 * 0.65 + c2 * 0.35), smoothstep(0.0, 0.14, dBelow));
             Lb *= caustic;
 
             // Physical Beer-Lambert absorption + subtle industrial water in-scattering
