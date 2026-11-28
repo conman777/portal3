@@ -1,0 +1,176 @@
+import { atrium, panel, slab, transversePane } from './atrium.ts'
+import type { Chamber } from './schema'
+
+const shell = atrium(14, 20, 5, 16, [], 40)
+export const chamber30: Chamber = {
+  ...shell,
+  id: 'chamber30',
+  number: '30',
+  title: 'The Long Way Down',
+  difficulty: 'singularity',
+  brief: 'Deliver the payload to the transfer contact and reach the gallery exit.',
+  room: { min: [0, 0, 0], max: [40, 14, 20] },
+  observationWall: 'observatory',
+  probePosition: [12, 7, 8],
+  spawn: { feet: [8, 1, 5], target: [4, 2, 9] },
+  walls: [
+    ...shell.walls,
+    slab('courier-launch-bracket', 2.52, 2.85, 1, 1.36, 4.3, 5.7),
+    slab('dispatch-floor', 0, 30, 0, 1, 0, 10),
+    slab('service-passage', 8, 30, 0, 1, 10, 12.5),
+    slab('gallery', 0, 21, 4.65, 5, 10, 20),
+    slab('sight-baffle', 7.92, 8.08, 4, 14, 0, 10),
+    slab('return-step', 0, 1.5, 5, 5.6, 10, 11.5),
+    slab('launch-sill', 0, 8, 0, 6.25, 9.58, 9.82),
+    slab('backstop', 1.5, 6.5, 5, 14, 12, 12.4),
+    slab('gallery-pier', 0, 2, 0, 4.65, 15, 19),
+    slab('crossing-pier', 14, 14.4, 5, 14, 10, 18),
+    slab('receiving-deck', 34, 40, 0, 5, 10, 20),
+    slab('cargo-bed', 14, 20, 0, 5, 0, 6.33),
+    slab('discharge-bed', 14, 20, 0, 2, 6.33, 9.8),
+    slab('catch-stop', 14, 20, 2, 14, 9.6, 9.8),
+    slab('brake-left-pocket', 12.2, 14.35, 5, 8.2, 5.84, 6.16),
+    slab('brake-right-pocket', 16.65, 20, 5, 8.2, 5.84, 6.16),
+    slab('stage-end', 19.8, 20, 2, 14, 0, 9.6),
+    slab('contact-bed', 21, 29, 0, 3, 0, 4.2),
+    slab('contact-roof', 21, 29, 7.5, 14, 0, 4.2),
+    slab('contact-west', 21, 21.4, 3, 7.5, 0, 4.2),
+    slab('contact-east', 28.6, 29, 3, 7.5, 0, 4.2),
+    slab('contact-sill', 21, 29, 3, 4.5, 3.8, 4.2),
+    slab('contact-left-pocket', 21, 23.8, 4.5, 7.5, 3.8, 4.2),
+    slab('contact-right-pocket', 26.2, 29, 4.5, 7.5, 3.8, 4.2),
+  ],
+  glass: [
+    { ...slab('staging-window', 13.88, 14, 2, 14, 0, 9.6), passesPortalShots: true },
+    { ...transversePane('contact-window', 21.4, 28.6, 3, 7.5, 3.48, 3.6), passesPortalShots: true },
+    transversePane('gallery-screen', 8, 40, 4.64, 14, 9.84, 10),
+  ],
+  faithPlates: [
+    {
+      id: 'courier',
+      center: [4, 1, 5],
+      normal: [0, 1, 0],
+      size: [1.8, 0.18, 1.8],
+      singleOccupant: true,
+      launchVelocity: [0, 18.3, 6],
+    },
+  ],
+  panels: [
+    panel('CATCH', 'backstop', [4, 10.58, 12], [0, 0, -1], [-1, 0, 0]),
+    panel('STAGE', 'observatory', [15.5, 7.8, 0], [0, 0, 1], [1, 0, 0]),
+    panel('DISCHARGE', 'catch-stop', [15.5, 3.13, 9.6], [0, 0, -1], [-1, 0, 0]),
+    panel('DROP', 'contact-roof', [25, 7.5, 2], [0, -1, 0], [1, 0, 0], [0, 0, 1]),
+    panel('PROJECTOR', 'crossing-pier', [14.4, 6.13, 12], [1, 0, 0], [0, 0, -1]),
+    panel('CROSSING', 'crossing-pier', [14.4, 6.13, 16], [1, 0, 0], [0, 0, -1]),
+    panel('INSPECTION', 'observatory', [18.5, 7.8, 0], [0, 0, 1], [1, 0, 0]),
+    panel('RETURN', 'backstop', [4, 12.88, 12], [0, 0, -1], [-1, 0, 0]),
+  ],
+  cubes: [{ id: 'payload', size: 0.85, spawn: [7, 1.45, 3] }],
+  // The upper stream releases cargo over the lip. The lower stream stops
+  // short of its wall so that only the payload can cross the aperture.
+  funnels: [
+    { id: 'catch-conveyor', origin: [15.5, 5.54, 0.04], direction: [0, 0, 1], radius: 1.15, maxLength: 6.85 },
+    { id: 'drop-conveyor', origin: [15.5, 2.54, 6.36], direction: [0, 0, 1], radius: 1.15, maxLength: 3.14 },
+  ],
+  pedestals: [{ id: 'RELEASE', center: [11, 1, 7.7] }],
+  buttons: [
+    { id: 'UPPER', center: [15.5, 5, 5.48], radius: 1.1 },
+    { id: 'CONTACT', center: [25, 3, 2], radius: 1.7 },
+  ],
+  bridges: [
+    {
+      id: 'gallery-span',
+      origin: [19, 5.28, 12],
+      direction: [-1, 0, 0],
+      up: [0, 1, 0],
+      width: 2.4,
+      thickness: 0.12,
+      requiredButtons: ['CONTACT'],
+      wires: [
+        {
+          buttonId: 'CONTACT',
+          indicatorNormal: [0, 1, 0],
+          points: [
+            [25, 3.05, 2],
+            [25, 3.05, 0.06],
+            [25, 9, 0.06],
+            [19, 9, 0.06],
+            [19, 9, 9.79],
+            [19, 5.28, 10.04],
+            [19, 5.28, 12],
+          ],
+        },
+      ],
+    },
+  ],
+  hazards: [
+    { min: [20.99, 0, 10], max: [34, 0.6, 20] },
+    { min: [0, 0, 10], max: [21, 0.5, 20] },
+    { min: [17.25, 4.9, 0.15], max: [19.74, 5.12, 5.8] },
+  ],
+  doors: [
+    {
+      ...shell.doors[0],
+      requiredButtons: ['CONTACT'],
+      wires: [
+        {
+          buttonId: 'CONTACT',
+          points: [
+            [25, 3.05, 2],
+            [25, 3.05, 0.06],
+            [25, 9, 0.06],
+            [39.94, 9, 0.06],
+            [39.94, 9, 17.9],
+            [39.94, 6.3, 17.9],
+          ],
+        },
+      ],
+    },
+    {
+      id: 'cargo-brake',
+      kind: 'shutter',
+      center: [15.5, 5, 6],
+      width: 2.3,
+      height: 3,
+      requiredButtons: ['RELEASE'],
+      wires: [
+        {
+          buttonId: 'RELEASE',
+          indicatorNormal: [0, 0, 1],
+          points: [
+            [11, 1.04, 7.7],
+            [12.1, 1.04, 7.7],
+            [12.1, 5.04, 6.2],
+            [13, 5.04, 6.2],
+            [13, 6.4, 6.2],
+          ],
+        },
+      ],
+    },
+    {
+      id: 'survey-shutter',
+      kind: 'shutter',
+      center: [25, 4.5, 4],
+      width: 2.4,
+      height: 3,
+      requiredButtons: ['UPPER'],
+      wires: [
+        {
+          buttonId: 'UPPER',
+          indicatorNormal: [0, 0, 1],
+          points: [
+            [15.5, 5.04, 5.48],
+            [19.72, 5.04, 5.48],
+            [19.72, 8, 5.48],
+            [21.04, 8, 5.48],
+            [21.04, 8, 4.25],
+            [23.4, 8, 4.25],
+            [23.4, 5.8, 4.25],
+          ],
+        },
+      ],
+    },
+  ],
+  fizzlers: [slab('gallery-field', 8.05, 8.17, 5, 14, 10, 20)],
+  annotations: [],
+}

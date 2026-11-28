@@ -930,7 +930,8 @@ export class ChamberPhysics {
         const key = plate.id + '/' + body.handle
         const cooldown = (this.launchCooldown.get(key) ?? 0) - STEP
         this.launchCooldown.set(key, Math.max(0, cooldown))
-        if (cooldown > 0 || vec(body.linvel(), _plateVel).dot(normal) > 1) return
+        const cycling = plate.singleOccupant && this.plateAges.get(plate.id)! < (plate.cooldown ?? 0.65)
+        if (cycling || cooldown > 0 || vec(body.linvel(), _plateVel).dot(normal) > 1) return
         const extent = support(body.collider(0), normal)
         const delta = vec(body.translation(), _plateDelta).sub(center)
         const feet = delta.dot(normal) - extent
@@ -951,7 +952,7 @@ export class ChamberPhysics {
         this.plateAges.set(plate.id, 0)
         this.launches.push(center)
       }
-      checkBody(this.player, true)
+      if (!plate.singleOccupant || !this.heldCube) checkBody(this.player, true)
       for (const c of this.cubes) if (c !== this.heldCube) checkBody(c.body, false)
     }
   }
