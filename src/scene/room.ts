@@ -43,6 +43,10 @@ export function buildRoom(scene: T.Scene, l: Chamber, assets: Assets) {
     // Support the full vent housing across the opening in the near jamb.
     box(scene, [1.32, .52, 1.02], [w + .66, 1.15, .75], trim).name = 'right'
   }
+  if (l.id === 'chamber11') {
+    const oldBaffle = assets.shell.getObjectByName('catch-baffle')
+    if (oldBaffle) oldBaffle.visible = false
+  }
   const staticRoots = new Set<T.Object3D>(assets.shell.children)
   scene.add(...assets.shell.children.slice())
   const profiles = new Map<string, typeof assets.hardware>()
