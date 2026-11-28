@@ -4,6 +4,14 @@ export function slab(id: string, x: number, X: number, y: number, Y: number, z: 
   return { id, center: [(x + X) / 2, (y + Y) / 2, (z + Z) / 2], size: [X - x, Y - y, Z - z] }
 }
 
+/** Transverse glazing use local Z for their span and local X for the frame thickness. */
+export function transversePane(id: string, x: number, X: number, y: number, Y: number, z: number, Z: number): Solid {
+  const pane = slab(id, x, X, y, Y, z, Z)
+  pane.size = [Z - z, Y - y, X - x]
+  pane.rotation = [0, Math.SQRT1_2, 0, Math.SQRT1_2]
+  return pane
+}
+
 export function panel(
   id: string,
   wall: string,

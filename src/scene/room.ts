@@ -201,6 +201,21 @@ export function buildRoom(scene: T.Scene, l: Chamber, assets: Assets) {
     if (z === l.room.min[2]) box(scene, [X-x, height, .16], [(x+X)/2, y, z-.08], trim)
     if (Z === l.room.max[2]) box(scene, [X-x, height, .16], [(x+X)/2, y, Z+.08], trim).name = 'south'
   }
+  for (const mount of l.walls.filter(wall => wall.ceilingHung)) {
+    const frame = new T.Group()
+    frame.name = 'ceiling'
+    staticRoots.add(frame)
+    scene.add(frame)
+    const [cx, cy, cz] = mount.center
+    const [width, height, depth] = mount.size
+    const top = cy + height / 2, ceiling = l.room.max[1]
+    for (const side of [-1, 1]) for (const end of [-1, 1]) {
+      const x = cx + side * (width / 2 - .22), z = cz + end * (depth / 2 - .22)
+      box(frame, [.075, ceiling - top, .075], [x, (ceiling + top) / 2, z], steel)
+      box(frame, [.26, .09, .26], [x, top + .045, z], trim)
+      box(frame, [.28, .12, .28], [x, ceiling - .06, z], trim)
+    }
+  }
   for (const p of l.panels) {
     if (Math.abs(p.normal[1]) > 0.9) continue
     const group = new T.Group()
@@ -451,8 +466,10 @@ export function buildRoom(scene: T.Scene, l: Chamber, assets: Assets) {
         parts.forEach(part => part.dispose())
       }
     }
-    if (door.kind === 'chamberlock')
-      print(frame, 'EXIT   ↗', [0, door.height + 0.56, 0.05], 1.55, 0.32, 0, '#eee8d6')
+    if (door.kind === 'chamberlock') {
+      const exitLabelY = Math.min(door.height + 0.56, l.room.max[1] - door.center[1] - 0.3)
+      print(frame, 'EXIT   ↗', [0, exitLabelY, 0.05], 1.55, 0.32, 0, '#eee8d6')
+    }
     const leaves = [-1, 1].map((sign) => {
       const group = new T.Group()
       scene.add(group)

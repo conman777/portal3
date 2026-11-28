@@ -31,6 +31,26 @@ const mechanic: Record<string, string> = {
   chamber09: 'Dead drop',
   chamber10: 'Shutter',
   chamber11: 'Undertow',
+  chamber12: 'Relay cascade',
+  chamber13: 'Circuit handoff',
+  chamber14: 'Funnel brake',
+  chamber15: 'Timed relay',
+  chamber16: 'Cube inspection',
+  chamber17: 'Chained inversion',
+  chamber18: 'Clockwise relay bus',
+  chamber19: 'Remote dead drop',
+  chamber20: 'Reactor ascent',
+  chamber21: 'Apex relay',
+  chamber22: 'Color lock',
+  chamber23: 'SR latch',
+  chamber24: 'Dual slit',
+  chamber25: 'Triple drop',
+  chamber26: 'Mirror loop',
+  chamber27: 'Fling catch',
+  chamber28: 'Reverse lock',
+  chamber29: 'Phantom span',
+  chamber30: 'Tesseract',
+  chamber31: 'Singularity',
 }
 const tagFor = (c: Chamber) => mechanic[c.id] ?? c.title.split(' ').pop() ?? ''
 type Grade = NonNullable<Chamber['difficulty']>
@@ -41,17 +61,22 @@ const gradeLabel: Record<Grade, string> = {
   'very-hard': 'Very hard',
   master: 'Master',
   grandmaster: 'Grandmaster',
+  architect: 'Architect',
+  singularity: 'Singularity',
 }
-/** Rating pips: one bar per step above standard; Grandmaster adds a fourth, diamond pip. */
-const gradeRank: Record<Grade, number> = { standard: 0, hard: 1, 'very-hard': 2, master: 3, grandmaster: 4 }
+/** Rating pips: one bar per step above standard; Grandmaster adds 1 diamond; Architect 2; Singularity 3. */
+const gradeRank: Record<Grade, number> = { standard: 0, hard: 1, 'very-hard': 2, master: 3, grandmaster: 4, architect: 5, singularity: 6 }
 const pips = (c: Chamber) => {
   const rank = gradeRank[gradeOf(c)]
-  return `<i class="pips" data-rank="${rank}" aria-hidden="true">${'<b></b>'.repeat(rank > 3 ? 4 : 3)}</i>`
+  return `<i class="pips" data-rank="${rank}" aria-hidden="true">${'<b></b>'.repeat(rank > 5 ? 6 : rank > 4 ? 5 : rank > 3 ? 4 : 3)}</i>`
 }
 const isStandard = (c: Chamber) => !c.difficulty || c.difficulty === 'standard'
 const isGrandmaster = (c: Chamber) => c.difficulty === 'grandmaster'
-type TrackKey = 'standard' | 'advanced' | 'grandmaster'
-const trackOf = (c: Chamber): TrackKey => (isStandard(c) ? 'standard' : isGrandmaster(c) ? 'grandmaster' : 'advanced')
+const isArchitect = (c: Chamber) => c.difficulty === 'architect'
+const isSingularity = (c: Chamber) => c.difficulty === 'singularity'
+type TrackKey = 'standard' | 'advanced' | 'grandmaster' | 'architect' | 'singularity'
+const trackOf = (c: Chamber): TrackKey =>
+  isStandard(c) ? 'standard' : isSingularity(c) ? 'singularity' : isArchitect(c) ? 'architect' : isGrandmaster(c) ? 'grandmaster' : 'advanced'
 const range = (list: Chamber[]) =>
   list.length > 1 ? `${list[0].number}–${list[list.length - 1].number}` : (list[0]?.number ?? '')
 const solved = (c: Chamber) => !!sessionStorage.getItem('aperture.solved.' + c.id)
@@ -119,16 +144,22 @@ export function makeUI(l: Chamber) {
   const inTrack = (key: TrackKey) => chambers.filter((c) => trackOf(c) === key)
   const standard = inTrack('standard'),
     advanced = inTrack('advanced'),
-    grandmaster = inTrack('grandmaster')
+    grandmaster = inTrack('grandmaster'),
+    architect = inTrack('architect'),
+    singularity = inTrack('singularity')
   const tracks = [
     { key: 'standard', name: 'Standard', note: 'Core course', list: standard },
     { key: 'advanced', name: 'Advanced', note: 'Enrichment', list: advanced },
     { key: 'grandmaster', name: 'Grandmaster', note: 'Elite tier', list: grandmaster },
+    { key: 'architect', name: 'Architect', note: 'Sector B · Multi-room', list: architect },
+    { key: 'singularity', name: 'Singularity', note: 'Sector C · 15/10', list: singularity },
   ].filter((t) => t.list.length)
   const tally = [
     [standard.length, 'standard'],
     [advanced.length, 'advanced'],
     [grandmaster.length, 'grandmaster'],
+    [architect.length, 'architect'],
+    [singularity.length, 'singularity'],
   ]
     .filter(([n]) => n)
     .map(([n, name]) => `${n} ${name}`)

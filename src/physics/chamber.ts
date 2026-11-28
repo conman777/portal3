@@ -907,8 +907,10 @@ export class ChamberPhysics {
         ignore = undefined
       }
     }
-    for (const relay of this.level.relays ?? [])
+    for (const relay of this.level.relays ?? []) {
+      if (relay.latched && this.buttons.get(relay.id)) continue
       this.buttons.set(relay.id, this.laserSegments.some(s => crossesRelay(s.start, s.end, relay)))
+    }
     return touchingPlayer
   }
   private launchPlates(move: Vector3) {

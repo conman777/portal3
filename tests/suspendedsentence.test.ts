@@ -1,0 +1,107 @@
+import R from '@dimforge/rapier3d-compat'
+import { afterEach, beforeAll, beforeEach, expect, it } from 'vitest'
+import { chamber19 as level } from '../src/levels/chamber19'
+import { ChamberPhysics } from '../src/physics/chamber'
+import { controls, expectPocketed, shotCorners, v } from './advanced-input'
+
+let sim: ChamberPhysics
+beforeAll(async () => {
+  await R.init()
+})
+beforeEach(() => {
+  sim = new ChamberPhysics(level)
+})
+afterEach(() => sim.world.free())
+
+it.each(shotCorners)('drops the suspended load from the atrium at (%s,%s)', (dx, dy) => {
+  const { wait, walk, grab, release, shoot, tick, press } = controls(sim, [dx, dy])
+  wait(0.4)
+  walk(4, 9.5)
+  press('ARM')
+  walk(5, 12.3)
+  grab(0)
+  const east = v(1, 0, 0)
+  walk(5.28, 8, east)
+  release(east)
+  wait(2)
+  expect(sim.cubes[0].body.translation().y).toBeGreaterThan(4)
+  expect(sim.buttons.get('DROP')).toBe(false)
+  walk(0.7, 16.8)
+  shoot('red', 'P_ATRIUM')
+  shoot('blue', 'P_BASE')
+  walk(1.5, 13)
+  for (let i = 0; i < 160 && sim.player.translation().y < 7; i++) tick(v(-4, 0, 0))
+  expect(sim.player.translation().y).toBeGreaterThan(7)
+  walk(15.5, 13)
+  walk(18.65, 13)
+  grab(1)
+  walk(15.5, 13, v(-1, 0, 0))
+  walk(15.5, 6)
+  walk(17.28, 6, east)
+  release(east)
+  wait(2)
+  expect(sim.buttons.get('CUT')).toBe(true)
+  expect(sim.funnels.segments).toHaveLength(0)
+  expect(sim.buttons.get('DROP')).toBe(true)
+  expect(sim.buttons.get('CLEAR')).toBe(false)
+  walk(15.5, 9)
+  walk(24, 9)
+  walk(24, 14)
+  walk(40, 14)
+  expect(sim.complete).toBe(true)
+})
+
+it('keeps an early visitor outside the prism store while the column is empty', () => {
+  const { wait, walk, shoot, tick } = controls(sim)
+  wait(0.4)
+  walk(0.7, 16.8)
+  shoot('red', 'P_ATRIUM')
+  shoot('blue', 'P_BASE')
+  walk(1.5, 13)
+  for (let i = 0; i < 160 && sim.player.translation().y < 7; i++) tick(v(-4, 0, 0))
+  walk(15.5, 13)
+  for (let i = 0; i < 180; i++) tick(v(4, 0, 0))
+  expect(sim.player.translation().x).toBeLessThan(17.3)
+  sim.interact(v().copy(sim.cubes[1].body.translation()).sub(sim.eye()).normalize())
+  expect(sim.held).toBe(false)
+  expect(sim.buttons.get('EMPTY')).toBe(true)
+  expect(sim.doors.get('store')).toBe(0)
+  expect(sim.buttons.get('CUT')).toBe(false)
+  expect(sim.doors.get('vault')).toBe(0)
+})
+
+it('rejects a floor-level load even though it interrupts the vault beam', () => {
+  const { wait } = controls(sim)
+  sim.cubes[0].body.setTranslation(v(7, 0.6, 8), true)
+  wait(1)
+  expect(sim.buttons.get('DROP')).toBe(true)
+  expect(sim.buttons.get('CLEAR')).toBe(false)
+  expect(sim.doors.get('vault')).toBe(1)
+  expect(sim.doors.get('cutoff')).toBe(0)
+  expect(sim.doorOpen).toBe(0)
+})
+
+it('retracts every shutter inside its side pockets', () => {
+  expectPocketed(level, 'vault', ['vault-north-pocket', 'vault-south-pocket'])
+  expectPocketed(level, 'cutoff', ['cutoff-north', 'cutoff-south'])
+  expectPocketed(level, 'store', ['store-north-pocket', 'store-south-pocket'])
+})
+
+it('separates remote authorization from a successful delivery to the basement button', () => {
+  // Simulate a load that was suspended but fell outside the receiving contact.
+  sim.cubes[0].body.setTranslation(v(7, 4.57, 8), true)
+  sim.cubes[0].body.setGravityScale(0, true)
+  sim.buttons.set('ARM', true)
+  sim.cubes[1].body.setTranslation(v(19, 7.44, 6), true)
+  sim.cubes[1].body.setRotation({ x: 0, y: Math.SQRT1_2, z: 0, w: Math.SQRT1_2 }, true)
+  const { wait } = controls(sim)
+  wait(1.4)
+  expect(sim.buttons.get('CUT')).toBe(true)
+  sim.cubes[0].body.setTranslation(v(9, 0.5, 11), true)
+  wait(1)
+  expect(sim.buttons.get('CUT')).toBe(true)
+  expect(sim.funnels.segments).toHaveLength(0)
+  expect(sim.buttons.get('DROP')).toBe(false)
+  expect(sim.doors.get('vault')).toBe(0)
+  expect(sim.doorOpen).toBe(0)
+})

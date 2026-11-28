@@ -1,5 +1,7 @@
 export type Point = [number, number, number]
 export interface Solid {
+  /** Fit ceiling suspension rods to this elevated equipment frame. */
+  ceilingHung?: boolean
   id: string
   center: Point
   rotation?: [number, number, number, number]
@@ -34,6 +36,8 @@ export interface LaserReceptacleSpec {
 }
 export type CircuitWire = { buttonId: string; points: Point[] }
 export interface LaserRelaySpec {
+  /** Retain the first beam contact until the chamber is reset. */
+  latched?: boolean
   id: string
   /** Floor mount, with the crystal extending upward. */
   center: Point
@@ -108,7 +112,7 @@ export interface FizzlerSpec extends Solid {
 export interface Chamber {
   id: string
   number: string
-  difficulty?: 'standard' | 'hard' | 'very-hard' | 'master' | 'grandmaster'
+  difficulty?: 'standard' | 'hard' | 'very-hard' | 'master' | 'grandmaster' | 'architect' | 'singularity'
   title: string
   brief?: string
   room: { min: Point; max: Point }

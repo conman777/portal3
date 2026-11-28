@@ -530,6 +530,12 @@ p {
 [data-grade='grandmaster'] {
   --g: var(--violet);
 }
+[data-grade='architect'] {
+  --g: #38e2d8;
+}
+[data-grade='singularity'] {
+  --g: #ff3b6b;
+}
 .pips {
   display: inline-flex;
   gap: 2px;
@@ -545,12 +551,16 @@ p {
 .pips[data-rank='1'] b:nth-child(-n + 1),
 .pips[data-rank='2'] b:nth-child(-n + 2),
 .pips[data-rank='3'] b,
-.pips[data-rank='4'] b {
+.pips[data-rank='4'] b,
+.pips[data-rank='5'] b,
+.pips[data-rank='6'] b {
   opacity: 1;
   background: var(--g);
 }
-/* Grandmaster emblem: three bars capped by an ice diamond */
-.pips[data-rank='4'] {
+/* Grandmaster emblem: three bars capped by an ice diamond; Architect adds 2; Singularity adds 3 plasma diamonds */
+.pips[data-rank='4'],
+.pips[data-rank='5'],
+.pips[data-rank='6'] {
   align-items: center;
 }
 .pips[data-rank='4'] b:nth-child(4) {
@@ -561,12 +571,47 @@ p {
   transform: rotate(45deg);
   box-shadow: 0 0 6px rgba(196, 181, 253, 0.85);
 }
+.pips[data-rank='5'] b:nth-child(4),
+.pips[data-rank='5'] b:nth-child(5) {
+  width: 5px;
+  height: 5px;
+  margin-left: 2px;
+  background: #67f5ec;
+  transform: rotate(45deg);
+  box-shadow: 0 0 6px rgba(56, 226, 216, 0.9);
+}
+.pips[data-rank='5'] b:nth-child(5) {
+  background: #f5c451;
+  box-shadow: 0 0 6px rgba(245, 196, 81, 0.9);
+}
+.pips[data-rank='6'] b:nth-child(4),
+.pips[data-rank='6'] b:nth-child(5),
+.pips[data-rank='6'] b:nth-child(6) {
+  width: 5px;
+  height: 5px;
+  margin-left: 2px;
+  background: #ff3b6b;
+  transform: rotate(45deg);
+  box-shadow: 0 0 7px rgba(255, 59, 107, 0.95);
+}
+.pips[data-rank='6'] b:nth-child(5) {
+  background: #ff8fab;
+}
+.pips[data-rank='6'] b:nth-child(6) {
+  background: #ffffff;
+  box-shadow: 0 0 8px rgba(255, 255, 255, 0.95);
+}
 /* Rail pips scale with the menu unit; :where keeps phone overrides in charge */
 :where(.intro) .pips b {
   width: max(3px, calc(var(--u) * 3));
   height: max(9px, calc(var(--u) * 9));
 }
-:where(.intro) .pips[data-rank='4'] b:nth-child(4) {
+:where(.intro) .pips[data-rank='4'] b:nth-child(4),
+:where(.intro) .pips[data-rank='5'] b:nth-child(4),
+:where(.intro) .pips[data-rank='5'] b:nth-child(5),
+:where(.intro) .pips[data-rank='6'] b:nth-child(4),
+:where(.intro) .pips[data-rank='6'] b:nth-child(5),
+:where(.intro) .pips[data-rank='6'] b:nth-child(6) {
   width: max(5px, calc(var(--u) * 5));
   height: max(5px, calc(var(--u) * 5));
 }
@@ -598,14 +643,31 @@ p {
   color: var(--platinum);
   box-shadow: 0 0 14px -4px rgba(167, 139, 250, 0.7);
 }
+.intro .grade[data-grade='architect'] {
+  border-color: rgba(56, 226, 216, 0.78);
+  background: linear-gradient(90deg, rgba(56, 226, 216, 0.28), rgba(245, 196, 81, 0.14));
+  color: #e6fffd;
+  box-shadow: 0 0 16px -4px rgba(56, 226, 216, 0.75);
+}
+.intro .grade[data-grade='singularity'] {
+  border-color: rgba(255, 59, 107, 0.85);
+  background: linear-gradient(90deg, rgba(255, 59, 107, 0.34), rgba(255, 143, 171, 0.14));
+  color: #fff2f6;
+  box-shadow: 0 0 18px -4px rgba(255, 59, 107, 0.85);
+}
 
-/* Chamber selector — Standard, Advanced and Grandmaster tracks */
+/* Chamber selector — Standard, Advanced, Grandmaster, Architect and Singularity tracks */
 .selector {
   --t: var(--acid);
   display: flex;
   flex-direction: column;
-  gap: calc(var(--u) * 12);
-  margin-top: calc(var(--u) * 16);
+  gap: calc(var(--u) * 10);
+  margin-top: calc(var(--u) * 14);
+  max-height: clamp(210px, 46vh, 430px);
+  overflow-y: auto;
+  padding-right: 4px;
+  scrollbar-width: thin;
+  scrollbar-color: rgba(255, 255, 255, 0.2) transparent;
 }
 .track {
   --t: var(--ivory);
@@ -616,6 +678,12 @@ p {
 }
 .track-grandmaster {
   --t: var(--violet-ice);
+}
+.track-architect {
+  --t: #67f5ec;
+}
+.track-singularity {
+  --t: #ff8fab;
 }
 .track-head {
   display: flex;
@@ -681,6 +749,31 @@ p {
   color: var(--violet-ice);
   opacity: 0.7;
 }
+.track-architect .track-head > span:first-child {
+  color: #67f5ec;
+  text-shadow: 0 0 10px rgba(56, 226, 216, 0.55);
+}
+.track-architect .track-head > span:first-child::before {
+  content: '';
+  display: inline-block;
+  width: 5px;
+  height: 5px;
+  margin: 0 7px 1px 1px;
+  vertical-align: middle;
+  background: #f5c451;
+  transform: rotate(45deg);
+  box-shadow: 0 0 6px rgba(245, 196, 81, 0.9);
+}
+.track-architect .track-range {
+  color: #67f5ec;
+}
+.track-architect .track-rule {
+  background: linear-gradient(90deg, rgba(56, 226, 216, 0.65), rgba(245, 196, 81, 0.35) 45%, var(--hair) 80%);
+}
+.track-architect .track-note {
+  color: #f5c451;
+  opacity: 0.8;
+}
 .track-cards {
   display: grid;
   grid-auto-flow: column;
@@ -691,6 +784,39 @@ p {
 .track-grandmaster .track-cards {
   grid-auto-flow: row;
   grid-template-columns: repeat(auto-fit, minmax(84px, 1fr));
+}
+.track-architect .track-cards {
+  grid-auto-flow: row;
+  grid-template-columns: repeat(5, minmax(0, 1fr));
+}
+.track-singularity .track-head > span:first-child {
+  color: #ff8fab;
+  text-shadow: 0 0 12px rgba(255, 59, 107, 0.75);
+}
+.track-singularity .track-head > span:first-child::before {
+  content: '';
+  display: inline-block;
+  width: 5px;
+  height: 5px;
+  margin: 0 7px 1px 1px;
+  vertical-align: middle;
+  background: #ff3b6b;
+  transform: rotate(45deg);
+  box-shadow: 0 0 8px rgba(255, 59, 107, 0.95);
+}
+.track-singularity .track-range {
+  color: #ff8fab;
+}
+.track-singularity .track-rule {
+  background: linear-gradient(90deg, rgba(255, 59, 107, 0.75), rgba(255, 255, 255, 0.25) 45%, var(--hair) 80%);
+}
+.track-singularity .track-note {
+  color: #ffffff;
+  opacity: 0.82;
+}
+.track-singularity .track-cards {
+  grid-auto-flow: row;
+  grid-template-columns: repeat(5, minmax(0, 1fr));
 }
 
 /* Chamber card: machined plate, hairline frame, top signal rail */
@@ -782,12 +908,105 @@ p {
   text-overflow: ellipsis;
 }
 /* Advanced + Grandmaster cards: number on top, rating + mechanic stacked at the foot */
-:is(.track-advanced, .track-grandmaster) button {
+:is(.track-advanced, .track-grandmaster, .track-architect, .track-singularity) button {
   justify-content: flex-start;
   gap: calc(var(--u) * 3);
   min-height: calc(var(--u) * 62);
 }
-:is(.track-advanced, .track-grandmaster) .card-num {
+.track-singularity button {
+  min-height: calc(var(--u) * 46);
+  border-color: rgba(255, 59, 107, 0.3);
+  background:
+    linear-gradient(125deg, rgba(255, 255, 255, 0.08), transparent 36%),
+    linear-gradient(180deg, rgba(255, 59, 107, 0.14), transparent 80%),
+    rgba(255, 255, 255, 0.015);
+}
+.track-singularity button::before {
+  background: linear-gradient(90deg, #ff3b6b, #ff8fab 55%, #ffffff);
+}
+.track-singularity button::after {
+  background: linear-gradient(135deg, transparent 50%, #ff3b6b 50%);
+}
+.track-singularity .card-num {
+  color: #fff2f6;
+}
+.track-singularity .card-grade,
+.track-singularity .card-grade-text {
+  display: none;
+}
+.track-singularity button:hover:not(:disabled) {
+  border-color: rgba(255, 143, 171, 0.65);
+  background:
+    linear-gradient(125deg, rgba(255, 255, 255, 0.14), transparent 38%),
+    linear-gradient(180deg, rgba(255, 59, 107, 0.22), transparent 80%),
+    rgba(255, 255, 255, 0.03);
+}
+.track-singularity button[aria-current] {
+  background:
+    linear-gradient(125deg, rgba(255, 255, 255, 0.18), transparent 38%),
+    radial-gradient(120% 90% at 0% 0%, rgba(255, 59, 107, 0.38), transparent 70%),
+    linear-gradient(180deg, rgba(255, 59, 107, 0.22), rgba(255, 59, 107, 0.05));
+  border-color: rgba(255, 143, 171, 0.85);
+  box-shadow:
+    inset 0 0 0 1px rgba(255, 59, 107, 0.25),
+    0 calc(var(--u) * 12) calc(var(--u) * 30) calc(var(--u) * -14) rgba(255, 59, 107, 0.9);
+}
+.track-singularity button[aria-current]::before {
+  box-shadow: 0 0 calc(var(--u) * 10) #ff3b6b;
+}
+.track-singularity button[aria-current] .card-tag {
+  color: #ffffff;
+}
+.track-architect button {
+  min-height: calc(var(--u) * 52);
+  border-color: rgba(56, 226, 216, 0.24);
+  background:
+    linear-gradient(125deg, rgba(245, 196, 81, 0.08), transparent 36%),
+    linear-gradient(180deg, rgba(56, 226, 216, 0.1), transparent 80%),
+    rgba(255, 255, 255, 0.015);
+}
+.track-architect button::before {
+  background: linear-gradient(90deg, #38e2d8, #67f5ec 55%, #f5c451);
+}
+.track-architect button::after {
+  background: linear-gradient(135deg, transparent 50%, #f5c451 50%);
+}
+.track-architect .card-num {
+  color: #e6fffd;
+}
+.track-architect button:hover:not(:disabled) {
+  border-color: rgba(103, 245, 236, 0.55);
+  background:
+    linear-gradient(125deg, rgba(245, 196, 81, 0.14), transparent 38%),
+    linear-gradient(180deg, rgba(56, 226, 216, 0.18), transparent 80%),
+    rgba(255, 255, 255, 0.03);
+}
+.track-architect button[aria-current] {
+  background:
+    linear-gradient(125deg, rgba(245, 196, 81, 0.18), transparent 38%),
+    radial-gradient(120% 90% at 0% 0%, rgba(56, 226, 216, 0.3), transparent 70%),
+    linear-gradient(180deg, rgba(56, 226, 216, 0.18), rgba(56, 226, 216, 0.04));
+  border-color: rgba(103, 245, 236, 0.78);
+  box-shadow:
+    inset 0 0 0 1px rgba(56, 226, 216, 0.2),
+    0 calc(var(--u) * 12) calc(var(--u) * 30) calc(var(--u) * -14) rgba(56, 226, 216, 0.85);
+}
+.track-architect button[aria-current]::before {
+  box-shadow: 0 0 calc(var(--u) * 10) #38e2d8;
+}
+.track-architect button[aria-current] .card-tag {
+  color: #f5c451;
+}
+.track-architect .card-grade {
+  color: #67f5ec;
+}
+.track-architect .card-grade-text {
+  display: none;
+}
+.track-architect button[aria-current] .card-grade {
+  color: #67f5ec;
+}
+:is(.track-advanced, .track-grandmaster, .track-architect) .card-num {
   margin-bottom: auto;
 }
 .track-advanced button {
@@ -2287,6 +2506,43 @@ canvas {
   }
   to {
     background-position: 160% 0, 0 0;
+  }
+}
+
+/* Keep the completed four-track index and its launch controls in the desktop rail. */
+@media (min-width: 781px) {
+  .intro {
+    overflow-y: auto;
+  }
+  .track-architect .card-grade {
+    display: none;
+  }
+}
+@media (min-width: 781px) and (max-height: 1000px) {
+  .intro .selector {
+    gap: calc(var(--u) * 6);
+  }
+  .intro .selector button {
+    min-height: calc(var(--u) * 46);
+    padding: 5px 7px;
+    gap: 2px;
+  }
+  .intro .kicker {
+    margin-top: 12px;
+    padding-top: 10px;
+  }
+  .intro h1 {
+    font-size: min(calc(var(--u) * 52), calc(100cqi / (var(--len, 10) * 0.43)));
+  }
+  .intro .brief {
+    max-width: none;
+    line-height: 1.4;
+  }
+  .intro .actions {
+    margin-top: 12px;
+  }
+  .chamber-stamp {
+    display: none;
   }
 }
 

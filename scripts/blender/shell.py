@@ -134,6 +134,13 @@ def chamber(b):
                     bm.free()
     for wall in level["walls"]:
         group, pos, dim = wall["id"], wall["center"], wall["size"]
+        if group.endswith("-launch-bracket"):
+            # The angled launch plates pivot on steel brackets beside the wells.
+            x, y, z = pos
+            for face in (-1, 1):
+                for end in (-1, 1):
+                    repeated(group, (x + face*(dim[0]/2 + .01), y, z + end*dim[2]*.3),
+                             (.035, .12, .12), shape="bolt")
         # The entry wall already supplies the first 24 cm of the jambs and soffit.
         # Start the tunnel lining at its back face to avoid coincident end caps.
         if group in ("alcove-left", "alcove-right", "alcove-north", "alcove-south", "alcove-roof", "alcove-floor"):
@@ -360,7 +367,7 @@ def chamber(b):
     # Choose one side-wall registration panel. Work in the east-facing wall
     # frame, then rotate the linkage and fasteners to the west wall as needed.
     side_panels = [p for p in level["panels"] if p["wall"] in ("east-north", "right", "left")]
-    cavity = next((p for p in side_panels if p["wall"] in ("east-north", "right")), side_panels[0])
+    cavity = next((p for p in side_panels if p["wall"] in ("east-north", "right")), next(iter(side_panels), None))
     for panel in level["panels"]:
         x, y, z = panel["origin"]
         wall = panel["wall"]
@@ -596,6 +603,19 @@ def chamber(b):
                 direction = rotation(door) @ Vector((0, 0, -door["alcoveDepth"] * 0.6))
                 b.area("Bay downlight", (x + direction.x, -z - direction.z, y + door["height"] - 0.12),
                        115, (1.35, 0.7), (1, 0.78, 0.46))
+    if level.get("difficulty") == "architect":
+        # Separate high bays need local fill below the overhead partition beams.
+        for fraction in (.16, .50, .84):
+            b.area("Service bay fill", (w*fraction, -d*.65, h*.68), 1250,
+                   (3.8, 2.4), (.83, .90, 1), (.10, .22, -1))
+    # The storage pockets and lower working floors sit in the shadow of the galleries.
+    pocket_lamps = {
+        "chamber18": [(24, 3.92, 1.5, 50)],
+        "chamber19": [(19.4, 9.72, 13, 45), (6, 5.8, 11, 220), (36.5, 8.72, 6, 32)],
+        "chamber20": [(5, 3.58, 5, 95), (24, 9.48, 11.4, 90)],
+    }
+    for lx, ly, lz, watts in pocket_lamps.get(level["id"], []):
+        b.area("Service task light", (lx, -lz, ly), watts, (1.4, .46), (.83, .92, 1), (0, 0, -1))
     b.area("Cool service side key", (w*.95,-d*.25,h*.73), 3600*w*d/336, (1.0,3.5),
            (.66,.80,1), (-1,-.18,-.63))
     # The live divider uses the engine's glass material. Its static shadow belongs in the bake.
