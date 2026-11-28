@@ -1026,63 +1026,6 @@ export function buildJungleCanopy(scene: T.Scene, level: Chamber, shellRoot: T.O
   skyDome.renderOrder = -10
   root.add(skyDome)
 
-  // 2. Textured Mossy Rainforest Floor
-  const mossTex = makeGroundTexture(
-    '#1b331d',
-    ['#142817', '#254524', '#2f5429', '#1e2b1b', '#385e2e'],
-    ['#122113', '#497338', '#5c8c42', '#2b3d22'],
-    false,
-    707,
-  )
-  const floorMat = new T.MeshStandardMaterial({ map: mossTex, roughness: 0.95, metalness: 0.0 })
-  const jungleFloor = buildExteriorGround(level, floorY, floorMat, 18)
-  root.add(jungleFloor.group)
-
-  // Enclosed Rainforest Gorge / Biodome Cliff Walls (24 m tall mossy volcanic cliffs + dark steel biodome ribs)
-  // Completely eliminates any exposed bare horizon while keeping humid sunlit canopy sky overhead!
-  const cliffTex = makeJungleCliffTexture(708)
-  const cliffMat = new T.MeshStandardMaterial({ map: cliffTex, roughness: 0.94, metalness: 0.02 })
-  const ribMat = new T.MeshStandardMaterial({ color: 0x1e2824, roughness: 0.55, metalness: 0.55 })
-  const encPad = 14.5
-  const encH = 24.0
-  const encY = floorY + encH * 0.5
-  const encW = x1 - x0 + encPad * 2
-  const encD = z1 - z0 + encPad * 2
-  const encGeos: T.BufferGeometry[] = []
-  const addCliff = (w: number, h: number, x: number, z: number, ry: number) => {
-    const g = new T.PlaneGeometry(w, h)
-    encGeos.push(g)
-    const m = new T.Mesh(g, cliffMat)
-    m.position.set(x, encY, z)
-    m.rotation.y = ry
-    root.add(m)
-  }
-  addCliff(encW, encH, cx, z1 + encPad, Math.PI)
-  addCliff(encW, encH, cx, z0 - encPad, 0)
-  addCliff(encD, encH, x1 + encPad, cz, -Math.PI / 2)
-  addCliff(encD, encH, x0 - encPad, cz, Math.PI / 2)
-
-  // Dark Aperture biodome structural ribs rising up the cliff faces
-  const ribGeo = new T.BoxGeometry(1, 1, 1)
-  const ribMats: T.Matrix4[] = []
-  const ribDummy = new T.Object3D()
-  const pushRib = (x: number, y: number, z: number, sx: number, sy: number, sz: number) => {
-    ribDummy.position.set(x, y, z)
-    ribDummy.scale.set(sx, sy, sz)
-    ribDummy.updateMatrix()
-    ribMats.push(ribDummy.matrix.clone())
-  }
-  for (let rx = x0 - encPad + 4; rx <= x1 + encPad - 4; rx += 7.5) {
-    pushRib(rx, encY, z1 + encPad - 0.35, 0.55, encH, 0.7)
-    pushRib(rx, encY, z0 - encPad + 0.35, 0.55, encH, 0.7)
-  }
-  for (let rz = z0 - encPad + 4; rz <= z1 + encPad - 4; rz += 7.5) {
-    pushRib(x1 + encPad - 0.35, encY, rz, 0.7, encH, 0.55)
-    pushRib(x0 - encPad + 0.35, encY, rz, 0.7, encH, 0.55)
-  }
-  root.add(makeInstanced(ribGeo, ribMat, ribMats))
-
-  // 3. GPU-Instanced Rainforest Trees, Grounded Curved Palms, Undergrowth Ferns, Mossy Cliffs & Vines
   const windUniform = { value: 0 }
   const canopyTex = makeLeafClusterTexture(['#173f20', '#215728', '#2d6e30', '#3f8438', '#123219'], undefined, 71)
   const palmTex = makePalmFrondTexture('#1b4f24', '#55963f', 72)
@@ -1095,144 +1038,87 @@ export function buildJungleCanopy(scene: T.Scene, level: Chamber, shellRoot: T.O
   addWindSway(palmMat, windUniform, 0.14)
   addWindSway(vineMat, windUniform, 0.12)
 
-  const barkMat = new T.MeshStandardMaterial({ color: 0x3c2e22, roughness: 0.95, metalness: 0.0 })
-  const palmBarkMat = new T.MeshStandardMaterial({ color: 0x5c4a38, roughness: 0.92, metalness: 0.0 })
-  const mossyRockMat = new T.MeshStandardMaterial({ color: 0x384d37, roughness: 0.94, metalness: 0.02 })
-
-  const trunkGeo = new T.CylinderGeometry(0.18, 0.46, 1.0, 8)
-  const palmTrunkGeo = makeCurvedPalmTrunkGeometry(0.24)
   const cardGeo = new T.PlaneGeometry(2.3, 2.3)
   const frondGeo = makeCurvedFrondGeometry(1.55, 3.6, 1.1)
   const vineGeo = new T.PlaneGeometry(1.35, 1.0)
   vineGeo.translate(0, -0.5, 0)
-  const rockGeo = new T.DodecahedronGeometry(1.0, 1)
-
-  const dummy = new T.Object3D()
-  const trunkMats: T.Matrix4[] = []
-  const palmTrunkMats: T.Matrix4[] = []
-  const canopyCards: T.Matrix4[] = []
-  const palmFrondMats: T.Matrix4[] = []
-  const vineMats: T.Matrix4[] = []
-  const rockMats: T.Matrix4[] = []
-
-  // Towering buttressed rainforest canopy trees inside the enclosed gorge (pad 6.8..12.2 m)
-  const treeCoords = exteriorRingPositions(level, 38, 6.8, 12.2, rng, true)
-  for (let i = 0; i < treeCoords.length; i++) {
-    const { x, z } = treeCoords[i]
-    const h = 14.5 + rng() * 10.5
-    const crownR = 2.9 + rng() * 1.4
-    const tr = 0.8 + rng() * 0.55
-    dummy.position.set(x, floorY + h * 0.5, z)
-    dummy.rotation.set(0, rng() * 6, 0)
-    dummy.scale.set(tr, h, tr)
-    dummy.updateMatrix()
-    trunkMats.push(dummy.matrix.clone())
-
-    for (let b = 0; b < 4; b++) {
-      const ang = (b / 4) * Math.PI * 2 + rng() * 0.5
-      const bLen = crownR * 0.95
-      dummy.position.set(x + Math.cos(ang) * bLen * 0.32, floorY + h * 0.8 + bLen * 0.25, z + Math.sin(ang) * bLen * 0.32)
-      dummy.rotation.set(Math.sin(ang) * 0.72, 0, -Math.cos(ang) * 0.72)
-      dummy.scale.set(tr * 0.45, bLen, tr * 0.45)
-      dummy.updateMatrix()
-      trunkMats.push(dummy.matrix.clone())
+  let disposed = false
+  let bakedScene: T.Group | undefined
+  let lightMap: T.Texture | undefined
+  const batches: T.InstancedMesh[] = []
+  const base = import.meta.env.BASE_URL + 'assets/biome-jungle-ch07'
+  type Point = [number, number, number]
+  const loader = new GLTFLoader().setMeshoptDecoder(MeshoptDecoder)
+  Promise.all([
+    loader.loadAsync(base + '.glb'),
+    new T.TextureLoader().loadAsync(base + '-light.webp'),
+    fetch(base + '-foliage.json').then(r => r.json() as Promise<Record<'branches' | 'palms' | 'vines', Point[]>>),
+  ]).then(([asset, lm, anchors]) => {
+    bakedScene = asset.scene
+    lightMap = lm
+    if (disposed) { releaseBaked(); return }
+    lm.channel = 1
+    lm.flipY = false
+    lm.colorSpace = T.SRGBColorSpace
+    bakedScene.traverse(node => {
+      if (!(node instanceof T.Mesh)) return
+      node.userData.spaceGlass = true
+      const mat = node.material as T.MeshStandardMaterial
+      if (mat.emissive.getHex() === 0) {
+        // Humid air softens the distant cliff faces behind the canopy.
+        mat.onBeforeCompile = shader => {
+          shader.fragmentShader = shader.fragmentShader.replace(
+            '#include <opaque_fragment>',
+            `outgoingLight = mix(outgoingLight, vec3(0.33, 0.39, 0.29),
+              0.14 * smoothstep(8.0, 32.0, length(vViewPosition)));
+             #include <opaque_fragment>`,
+          )
+        }
+        for (const map of [mat.map, mat.normalMap, mat.roughnessMap]) {
+          if (map) map.anisotropy = 8
+        }
+        mat.lightMap = lm
+        mat.lightMapIntensity = 4 * Math.PI * 0.34
+      }
+    })
+    root.add(bakedScene)
+    const dummy = new T.Object3D()
+    dummy.rotation.order = 'YXZ'
+    function plant(points: Point[], count: number, geo: T.BufferGeometry, mat: T.Material, scale: number, tilt: number) {
+      const matrices: T.Matrix4[] = []
+      for (const point of points) {
+        const phase = rng() * Math.PI * 2
+        for (let i = 0; i < count; i++) {
+          dummy.position.set(...point)
+          dummy.rotation.set(tilt + rng() * .35, phase + i * Math.PI * 2 / count, 0)
+          dummy.scale.setScalar(scale * (.85 + rng() * .3))
+          dummy.updateMatrix()
+          matrices.push(dummy.matrix.clone())
+        }
+      }
+      const batch = makeInstanced(geo, mat, matrices)
+      batches.push(batch)
+      root.add(batch)
     }
-
-    for (let c = 0; c < 15; c++) {
-      const layer = c / 15
-      const ang = c * 2.39996 + rng() * 0.4
-      const rad = crownR * (0.15 + 0.65 * Math.sqrt(layer))
-      const cyOff = h * 0.78 + (0.55 - Math.abs(layer - 0.5)) * crownR * 1.15 + (rng() - 0.5) * 0.9
-      const sc = crownR * (0.78 + rng() * 0.48)
-      dummy.position.set(x + Math.cos(ang) * rad, floorY + cyOff, z + Math.sin(ang) * rad)
-      dummy.rotation.order = 'YXZ'
-      dummy.rotation.set((rng() - 0.5) * 0.75, ang + (rng() - 0.5) * 1.2, (rng() - 0.5) * 0.55)
-      dummy.scale.set(sc, sc, sc)
-      dummy.updateMatrix()
-      canopyCards.push(dummy.matrix.clone())
-    }
+    plant(anchors.branches, 5, cardGeo, canopyMat, 1.6, -.65)
+    plant(anchors.palms, 9, frondGeo, palmMat, 1.18, .5)
+    const ferns = exteriorRingPositions(level, 180, 1.8, 10, rng, true)
+    plant(ferns.map(({x,z}) => [x,floorY,z]), 5, frondGeo, palmMat, .68, .65)
+    vineGeo.scale(1, 7, 1)
+    plant(anchors.vines, 3, vineGeo, vineMat, 1, 0)
+  }).catch(console.error)
+  function releaseBaked() {
+    lightMap?.dispose()
+    bakedScene?.traverse(node => {
+      if (!(node instanceof T.Mesh)) return
+      node.geometry.dispose()
+      const mat = node.material as T.MeshStandardMaterial
+      mat.map?.dispose()
+      mat.normalMap?.dispose()
+      mat.roughnessMap?.dispose()
+      mat.dispose()
+    })
   }
-
-  // Grounded curved-trunk tropical palms (ZERO floating fronds! R-016)
-  const palmCoords = exteriorRingPositions(level, 32, 3.8, 11.5, rng, true)
-  for (let i = 0; i < palmCoords.length; i++) {
-    const { x, z } = palmCoords[i]
-    const h = 4.2 + rng() * 7.8
-    const yaw = rng() * Math.PI * 2
-    const tr = 0.85 + rng() * 0.4
-    dummy.position.set(x, floorY - 0.35, z)
-    dummy.rotation.set(0, yaw, 0)
-    dummy.scale.set(tr, h, tr)
-    dummy.updateMatrix()
-    palmTrunkMats.push(dummy.matrix.clone())
-
-    // Exact crown tip of curved trunk (bendX = 0.24 rotated by yaw)
-    const tipOffset = 0.24 * tr
-    const tipX = x + Math.cos(yaw) * tipOffset
-    const tipZ = z - Math.sin(yaw) * tipOffset
-    const tipY = floorY - 0.35 + h
-    const frondCount = 7
-    for (let f = 0; f < frondCount; f++) {
-      dummy.position.set(tipX, tipY, tipZ)
-      dummy.rotation.order = 'YXZ'
-      dummy.rotation.set(0.55 + rng() * 0.42, (f / frondCount) * Math.PI * 2 + rng() * 0.28, 0)
-      const sc = 0.72 + rng() * 0.48
-      dummy.scale.set(sc, sc, sc)
-      dummy.updateMatrix()
-      palmFrondMats.push(dummy.matrix.clone())
-    }
-  }
-
-  // Dense lush ground fern & broadleaf undergrowth carpets right outside the glass (pad 1.6..8.5 m)
-  const fernCoords = exteriorRingPositions(level, 64, 1.8, 8.5, rng, true)
-  for (let i = 0; i < fernCoords.length; i++) {
-    const { x, z } = fernCoords[i]
-    for (let f = 0; f < 5; f++) {
-      dummy.position.set(x, floorY + 0.05, z)
-      dummy.rotation.order = 'YXZ'
-      dummy.rotation.set(0.62 + rng() * 0.38, (f / 5) * Math.PI * 2 + rng() * 0.35, 0)
-      const sc = 0.48 + rng() * 0.42
-      dummy.scale.set(sc, sc, sc)
-      dummy.updateMatrix()
-      palmFrondMats.push(dummy.matrix.clone())
-    }
-  }
-
-  // Mossy cliff boulders & rainforest rock outcrops lining the gorge perimeter
-  const rockCoords = exteriorRingPositions(level, 48, 2.2, 13.0, rng, true)
-  for (const pt of rockCoords) {
-    const r = 0.9 + rng() * 1.9
-    dummy.position.set(pt.x, floorY + r * 0.35, pt.z)
-    dummy.rotation.set(rng() * 2, rng() * 6, rng() * 2)
-    dummy.scale.set(r * 1.35, r * 0.78, r * 1.15)
-    dummy.updateMatrix()
-    rockMats.push(dummy.matrix.clone())
-  }
-
-  // Lush leafy hanging lianas draped outside the glass mullions
-  const vineCoords = exteriorRingPositions(level, 34, 1.35, 3.0, rng, true)
-  for (let i = 0; i < vineCoords.length; i++) {
-    const { x, z, nx, nz } = vineCoords[i]
-    const len = 5.5 + rng() * 9.5
-    const baseYaw = Math.atan2(nx, nz) + (rng() - 0.5) * 0.5
-    dummy.position.set(x, y1 - 0.1, z)
-    dummy.rotation.set(0, baseYaw, 0)
-    dummy.scale.set(1, len, 1)
-    dummy.updateMatrix()
-    vineMats.push(dummy.matrix.clone())
-
-    dummy.rotation.set(0, baseYaw + Math.PI * 0.42, 0)
-    dummy.scale.set(0.85, len * 0.92, 1)
-    dummy.updateMatrix()
-    vineMats.push(dummy.matrix.clone())
-  }
-
-  root.add(makeInstanced(trunkGeo, barkMat, trunkMats))
-  root.add(makeInstanced(palmTrunkGeo, palmBarkMat, palmTrunkMats))
-  root.add(makeInstanced(cardGeo, canopyMat, canopyCards))
-  root.add(makeInstanced(frondGeo, palmMat, palmFrondMats))
-  root.add(makeInstanced(vineGeo, vineMat, vineMats))
-  root.add(makeInstanced(rockGeo, mossyRockMat, rockMats))
 
   // 4. Floating Humid Mist & Emerald-Gold Canopy Firefly Motes
   const moteCount = 260
@@ -1299,29 +1185,18 @@ export function buildJungleCanopy(scene: T.Scene, level: Chamber, shellRoot: T.O
       scene.remove(root)
       skyMat.dispose()
       skyDome.geometry.dispose()
-      mossTex.dispose()
-      floorMat.dispose()
-      jungleFloor.geometries.forEach((g) => g.dispose())
-      cliffTex.dispose()
-      cliffMat.dispose()
-      ribMat.dispose()
-      ribGeo.dispose()
-      encGeos.forEach((g) => g.dispose())
-      barkMat.dispose()
-      palmBarkMat.dispose()
-      mossyRockMat.dispose()
+      disposed = true
+      releaseBaked()
+      batches.forEach(batch => batch.dispose())
       canopyTex.dispose()
       palmTex.dispose()
       vineTex.dispose()
       canopyMat.dispose()
       palmMat.dispose()
       vineMat.dispose()
-      trunkGeo.dispose()
-      palmTrunkGeo.dispose()
       cardGeo.dispose()
       frondGeo.dispose()
       vineGeo.dispose()
-      rockGeo.dispose()
       moteGeo.dispose()
       moteMat.dispose()
     },
