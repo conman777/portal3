@@ -369,6 +369,9 @@ function createPerimeterGlass(level: Chamber, shellRoot: T.Object3D, style: Glas
     transparent: true,
     opacity: style.baseAlpha,
     depthWrite: false,
+    polygonOffset: true,
+    polygonOffsetFactor: 2,
+    polygonOffsetUnits: 2,
     side: T.FrontSide,
   })
   glassMat.onBeforeCompile = (shader) => {
@@ -393,12 +396,13 @@ function createPerimeterGlass(level: Chamber, shellRoot: T.Object3D, style: Glas
       .replace(
         '#include <opaque_fragment>',
         `
-        bool isWall = abs(vGlassN.y) < 0.35 && vGlassW.y > uRoomMin.y + 0.18 && vGlassW.y < uRoomMax.y - 0.18;
-        bool onSouth = vGlassW.z > uRoomMax.z - 0.35;
-        bool onEast  = vGlassW.x > uRoomMax.x - 0.35;
-        bool onWest  = vGlassW.x < uRoomMin.x + 0.35;
-        bool onNorthBay = vGlassW.z < uRoomMin.z + 0.35 && vGlassW.x > ${northCut.toFixed(2)};
-        bool outerGlass = isWall && (onSouth || onEast || onWest || onNorthBay);
+        // Strictly flat inward-facing outer perimeter walls (prevents panel frames & actuator cylinders turning glassy/Z-fighting)
+        bool inHeight = vGlassW.y > uRoomMin.y + 0.18 && vGlassW.y < uRoomMax.y - 0.18;
+        bool onSouth = abs(vGlassW.z - uRoomMax.z) < 0.08 && vGlassN.z < -0.92;
+        bool onEast  = abs(vGlassW.x - uRoomMax.x) < 0.08 && vGlassN.x < -0.92;
+        bool onWest  = abs(vGlassW.x - uRoomMin.x) < 0.08 && vGlassN.x > 0.92;
+        bool onNorthBay = abs(vGlassW.z - uRoomMin.z) < 0.08 && vGlassN.z > 0.92 && vGlassW.x > ${northCut.toFixed(2)};
+        bool outerGlass = inHeight && (onSouth || onEast || onWest || onNorthBay);
         if (outerGlass) {
           vec3 gV = vViewPosition / max(length(vViewPosition), 1e-4);
           float om = clamp(1.0 - abs(dot(normal, gV)), 0.0, 1.0);

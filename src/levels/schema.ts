@@ -41,6 +41,7 @@ export interface LaserRelaySpec {
   height?: number
 }
 export interface PedestalSpec {
+  interactionRange?: number
   id: string
   center: Point
   normal?: Point

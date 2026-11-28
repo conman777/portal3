@@ -485,9 +485,25 @@ export class ChamberPhysics {
       : position
   }
   interact(look: Vector3) {
-    if (!this.held && this.pedestalColliders.size) {
-      const hit = this.ray(look, 2.4, false)
-      const p = hit && this.pedestalColliders.get(hit.collider.handle)
+    if (this.pedestalColliders.size) {
+      const eye = this.eye()
+      let p: PedestalSpec | undefined
+      for (const candidate of this.pedestalColliders.values()) {
+        const target = new Vector3(...candidate.center)
+          .addScaledVector(new Vector3(...(candidate.normal ?? [0, 1, 0])), .88)
+        const delta = target.sub(eye)
+        const range = candidate.interactionRange ?? 2.4
+        const aimed = candidate.interactionRange && delta.length() <= range && delta.angleTo(look) < .22
+        const direction = aimed ? delta.normalize() : look
+        const hit = this.world.castRay(new R.Ray(eye, direction), range, true,
+          R.QueryFilterFlags.EXCLUDE_SENSORS, undefined, this.capsule, undefined,
+          collider => !(aimed && this.cubes.some(cube => cube.collider.handle === collider.handle))
+            && !(this.heldCube && this.heldCube.collider.handle === collider.handle))
+        if (hit && this.pedestalColliders.get(hit.collider.handle) === candidate) {
+          p = candidate
+          break
+        }
+      }
       if (p) {
         if (p.duration !== undefined) this.pedestalTimers.set(p.id, p.duration)
         this.buttons.set(p.id, p.duration !== undefined || !this.buttons.get(p.id))
@@ -778,7 +794,7 @@ export class ChamberPhysics {
   // Socket faces are optical targets and have no rigid collider. The eye and
   // the beam must both intersect the same disk, including at close range.
   private firstSocket(start: Vector3, direction: Vector3, range: number) {
-    let nearestId: string | undefined
+    let nearest: NonNullable<Chamber['receptacles']>[number] | undefined
     let nearestRange = range
     for (const socket of this.level.receptacles ?? []) {
       const normal = _sockNormal.fromArray(socket.normal)
@@ -788,11 +804,11 @@ export class ChamberPhysics {
       const dist = _sockDelta.subVectors(center, start).dot(normal) / incidence
       if (dist < 0 || dist > nearestRange + 1e-5) continue
       if (_sockHit.copy(start).addScaledVector(direction, dist).distanceToSquared(center) <= socket.radius ** 2) {
-        nearestId = socket.id
+        nearest = socket
         nearestRange = dist
       }
     }
-    return nearestId !== undefined ? { id: nearestId, range: nearestRange } : undefined
+    return nearest ? { id: nearest.id, center: nearest.center, range: nearestRange } : undefined
   }
   private traceLasers() {
     this.litPrismHeight = undefined
@@ -845,9 +861,9 @@ export class ChamberPhysics {
           break
         }
         const end = _laserEnd.copy(start).addScaledVector(direction, range)
-        if (powered) {
-          this.buttons.set(powered, true)
-          pushSeg(start, end, true)
+        if (socket) {
+          this.buttons.set(socket.id, true)
+          pushSeg(start, end.fromArray(socket.center), true)
           break
         }
         if (!hit) {

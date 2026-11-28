@@ -914,6 +914,15 @@ async function start(level: Chamber, advanceToPlay = false, loaded?: Awaited<Ret
       if (e.code === 'KeyE' && !e.repeat) {
         toggleGrab()
       }
+      if (e.code === 'KeyX' && !e.repeat) {
+        if (sim.gates.blue || sim.gates.red) {
+          sim.gates.blue = null
+          sim.gates.red = null
+          gateDisplay.visibility(sim.gates, null)
+          shots.update(1)
+          feedback('PORTALS CLEARED')
+        }
+      }
       keys.add(e.code)
     },
     options,

@@ -196,7 +196,10 @@ export function buildSpaceObservatory(scene: T.Scene, level: Chamber, shellRoot:
     transparent: true,
     opacity: 0.16,
     depthWrite: false,
-    side: T.DoubleSide,
+    polygonOffset: true,
+    polygonOffsetFactor: 2,
+    polygonOffsetUnits: 2,
+    side: T.FrontSide,
   })
   const outerBounds = {
     uRoomMin: { value: new T.Vector3(x0, y0, z0) },
@@ -224,13 +227,13 @@ export function buildSpaceObservatory(scene: T.Scene, level: Chamber, shellRoot:
       .replace(
         '#include <opaque_fragment>',
         `
-        // Only render glass on the outer vertical perimeter walls (south, east, west, north-east bay)
-        bool isWall = abs(vGlassN.y) < 0.35 && vGlassW.y > uRoomMin.y + 0.18 && vGlassW.y < uRoomMax.y - 0.18;
-        bool onSouth = vGlassW.z > uRoomMax.z - 0.35;
-        bool onEast  = vGlassW.x > uRoomMax.x - 0.35;
-        bool onWest  = vGlassW.x < uRoomMin.x + 0.35;
-        bool onNorthBay = vGlassW.z < uRoomMin.z + 0.35 && vGlassW.x > 12.8;
-        bool outerGlass = isWall && (onSouth || onEast || onWest || onNorthBay);
+        // Strictly flat inward-facing outer perimeter walls (prevents panel frames & actuator cylinders turning glassy/Z-fighting)
+        bool inHeight = vGlassW.y > uRoomMin.y + 0.18 && vGlassW.y < uRoomMax.y - 0.18;
+        bool onSouth = abs(vGlassW.z - uRoomMax.z) < 0.08 && vGlassN.z < -0.92;
+        bool onEast  = abs(vGlassW.x - uRoomMax.x) < 0.08 && vGlassN.x < -0.92;
+        bool onWest  = abs(vGlassW.x - uRoomMin.x) < 0.08 && vGlassN.x > 0.92;
+        bool onNorthBay = abs(vGlassW.z - uRoomMin.z) < 0.08 && vGlassN.z > 0.92 && vGlassW.x > 12.8;
+        bool outerGlass = inHeight && (onSouth || onEast || onWest || onNorthBay);
         if (outerGlass) {
           vec3 gV = vViewPosition / max(length(vViewPosition), 1e-4);
           float gFres = pow(max(0.0, 1.0 - abs(dot(normal, gV))), 3.0);

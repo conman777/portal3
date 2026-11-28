@@ -239,3 +239,16 @@ it('lets a stationary rider jump sideways out of a vertical funnel in their faci
   expect(sim.player.translation().x).toBeGreaterThan(7.45)
   expect(sim.player.gravityScale()).toBe(1)
 })
+
+it('toggles polarity on successive presses from across the pedestal even with a cube in the sightline', () => {
+  sim.player.setTranslation(v(4.4, 3.41, 3.8), true)
+  const cap = v(4.4, 3.38, 6.6)
+  sim.cubes[1].body.setTranslation(sim.eye().lerp(cap, .6), true)
+  sim.world.step()
+  const aim = cap.sub(sim.eye()).normalize()
+  for (const reversed of [true, false]) {
+    expect(sim.interact(aim)).toBe('B_REV')
+    expect(sim.buttons.get('B_REV')).toBe(reversed)
+    expect(sim.held).toBe(false)
+  }
+})

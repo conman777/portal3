@@ -52,8 +52,8 @@ export const chamber11: Chamber = {
     { id: 'ballast', initial: [3.6, 2.95, 11.3], spawn: [3.6, 14.7, 11.3], dropper: [3.6, 16, 11.3], size: 0.85 },
     { id: 'prism', kind: 'prism', spawn: [5.7, 2.95, 5.2], size: 0.85 },
   ],
-  pedestals: [{ id: 'B_REV', center: [4.4, 2.5, 6.6] }],
-  buttons: [{ id: 'B_LOCK', center: [13, 7.5, 4.08], radius: 1 }],
+  pedestals: [{ id: 'B_REV', interactionRange: 3.2, center: [4.4, 2.5, 6.6] }],
+  buttons: [{ id: 'B_LOCK', center: [13, 7.5, 3.55], radius: 1 }],
   lasers: [{ id: 'thermal', origin: [25.82, 9.94, 7], direction: [-1, 0, 0] }],
   receptacles: [{ id: 'R_SKY', center: [23, 9.94, 0.12], normal: [0, 0, 1], radius: 0.58 }],
   doors: [
@@ -64,7 +64,7 @@ export const chamber11: Chamber = {
         {
           buttonId: 'B_LOCK',
           points: [
-            [13, 7.54, 4.08],
+            [13, 7.54, 3.55],
             [13, 7.54, 0.06],
             [13, 9.55, 0.06],
             [25.92, 9.55, 0.06],

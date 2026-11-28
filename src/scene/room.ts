@@ -23,6 +23,26 @@ export function buildRoom(scene: T.Scene, l: Chamber, assets: Assets) {
   lamp.color.multiplyScalar(3)
   const [w, h, d] = l.room.max.map((v, i) => v - l.room.min[i])
   const track = fittings(scene, l, assets.camera)
+  if (l.id === 'chamber01') {
+    const wall = assets.shell.getObjectByName('right')
+    wall?.updateWorldMatrix(true, true)
+    // Keep the recessed linkage behind the enamel on the baked vault wall.
+    wall?.traverse(node => {
+      if (!(node instanceof T.Mesh) || node.material.name !== 'Basalt 2') return
+      const positions = node.geometry.getAttribute('position')
+      const point = new T.Vector3()
+      for (let i = 0; i < positions.count; i++) {
+        node.localToWorld(point.fromBufferAttribute(positions, i))
+        if (point.y < 3.25 || point.y > 3.58 || point.x >= w + .26) continue
+        point.x += .15
+        node.worldToLocal(point)
+        positions.setXYZ(i, point.x, point.y, point.z)
+      }
+      positions.needsUpdate = true
+    })
+    // Support the full vent housing across the opening in the near jamb.
+    box(scene, [1.32, .52, 1.02], [w + .66, 1.15, .75], trim).name = 'right'
+  }
   const staticRoots = new Set<T.Object3D>(assets.shell.children)
   scene.add(...assets.shell.children.slice())
   const profiles = new Map<string, typeof assets.hardware>()

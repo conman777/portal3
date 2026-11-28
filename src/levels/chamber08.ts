@@ -36,7 +36,7 @@ export const chamber08: Chamber = {
     { id: 'R_FIZZ', center: [9, 0, 6], radius: 0.36, height: 0.95 },
     { id: 'R_BRIDGE', center: [16, 0, 13], radius: 0.36, height: 0.95 },
   ],
-  receptacles: [{ id: 'R_EXIT', center: [18.84, 0.43, 15.84], normal: [0, 0, -1], radius: 0.53 }],
+  receptacles: [{ id: 'R_EXIT', center: [18.84, 0.43, 15.84], normal: [0, 0, -1], radius: 0.30 }],
   fizzlers: [
     {
       id: 'grill',
@@ -104,7 +104,7 @@ export const chamber08: Chamber = {
             [9, 0.03, 15.95],
             [25.75, 0.03, 15.95],
             [25.75, 5.35, 15.95],
-            [25.75, 5.35, 5.14],
+            [25.75, 5.35, 5.72],
           ],
         },
         {
@@ -113,7 +113,7 @@ export const chamber08: Chamber = {
             [18.84, 0.43, 15.95],
             [25.94, 0.43, 15.95],
             [25.94, 5.7, 15.95],
-            [25.94, 5.7, 5.14],
+            [25.94, 5.7, 5.72],
           ],
         },
         {
