@@ -57,6 +57,7 @@ export class Funnels {
       const start = this.rayStart.fromArray(emitter.origin),
         direction = this.rayDir.fromArray(emitter.direction).normalize()
       if (!direction.lengthSq()) continue
+      let remaining = emitter.maxLength ?? Infinity
       for (let hop = 0; hop <= 4; hop++) {
         this.ray.origin.x = start.x
         this.ray.origin.y = start.y
@@ -86,10 +87,12 @@ export class Funnels {
         count++
         segment.emitter = emitter
         segment.reversed = reversed
-        segment.length = hit.timeOfImpact
+        segment.length = Math.min(hit.timeOfImpact, remaining)
         segment.start.copy(start)
         segment.direction.copy(direction)
         segment.end.copy(start).addScaledVector(direction, segment.length)
+        remaining -= segment.length
+        if (remaining <= 0) break
         if (!blue || !red) break
         const wallId = this.walls.get(hit.collider.handle)
         const entry =

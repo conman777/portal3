@@ -34,7 +34,7 @@ export interface LaserReceptacleSpec {
   normal: Point
   radius: number
 }
-export type CircuitWire = { buttonId: string; points: Point[] }
+export type CircuitWire = { buttonId: string; points: Point[]; indicatorNormal?: Point }
 export interface LaserRelaySpec {
   /** Retain the first beam contact until the chamber is reset. */
   latched?: boolean
@@ -61,6 +61,9 @@ export interface BridgeEmitterSpec extends LaserEmitterSpec {
   thickness: number
 }
 export interface FunnelEmitterSpec extends LaserEmitterSpec {
+  orButtons?: boolean
+  /** Surveyed free-flight cutoff measured from the projector. */
+  maxLength?: number
   radius: number
   requiredButtons?: string[]
   inverted?: boolean
@@ -68,6 +71,8 @@ export interface FunnelEmitterSpec extends LaserEmitterSpec {
   wires?: CircuitWire[]
 }
 export interface FaithPlateSpec {
+  /** Freight carriages rated for either one passenger or one loose payload. */
+  singleOccupant?: boolean
   id: string
   center: Point
   normal: Point

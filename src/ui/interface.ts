@@ -48,8 +48,8 @@ const mechanic: Record<string, string> = {
   chamber26: 'Mirror loop',
   chamber27: 'Fling catch',
   chamber28: 'Reverse lock',
-  chamber29: 'Phantom span',
-  chamber30: 'Tesseract',
+  chamber29: 'Cold start',
+  chamber30: 'Long way down',
   chamber31: 'Singularity',
 }
 const tagFor = (c: Chamber) => mechanic[c.id] ?? c.title.split(' ').pop() ?? ''
