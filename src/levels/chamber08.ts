@@ -28,7 +28,7 @@ export const chamber08: Chamber = {
   glass: [],
   panels: [
     panel('P_SOURCE', 'left', [0, 1.12, 12.5], [1, 0, 0], [0, 0, -1]),
-    panel('P_HIGH_BAY', 'north-bay', [16.35, 5.51, 0], [0, 0, 1], [1, 0, 0]),
+    panel('P_HIGH_BAY', 'north-bay', [16.29, 5.51, 0], [0, 0, 1], [1, 0, 0]),
   ],
   lasers: [{ id: 'thermal', origin: [0.12, 0.43, 3], direction: [1, 0, 0] }],
   // A prism registered at (6,3) threads the crystals on a 1:1 diagonal.

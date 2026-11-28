@@ -84,9 +84,12 @@ export const chamber07: Chamber = {
             [14.65, 6.53, 4.02],
             [14.65, 6.53, 0.44],
             [14.65, 6.45, 0.035],
-            [14.65, 14, 0.035],
-            [25.94, 14, 0.035],
-            [25.94, 14, 9.24],
+            // Under the observation window, up past its east jamb, then below
+            // the 07 placard to an indicator clear of the chamberlock frame.
+            [19.9, 6.45, 0.035],
+            [19.9, 12.95, 0.035],
+            [25.94, 12.95, 0.035],
+            [25.94, 12.95, 9.0],
           ],
         },
       ],

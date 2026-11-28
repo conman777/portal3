@@ -1,5 +1,5 @@
 import { getActiveQualityTier, getQualityPixelRatio, getQualityPreference, QUALITY_CONFIGS, resetQualitySample, sampleQualityFrame, subscribeQuality } from './scene/quality'
-import { copyTextReliable, decodeBugReport, deleteBugReport, encodeBugReport, fetchOpenReports, formatReportSummary, getRecentErrors, installErrorTracker, round, submitBugReport, type BugReportSnapshot, type ReportTrail, type TrailEvent, type TrailSample } from './ui/report'
+import { buildGitHubIssueUrl, copyTextReliable, decodeBugReport, deleteBugReport, downloadScreenshot, encodeBugReport, fetchOpenReports, formatReportSummary, getRecentErrors, installErrorTracker, round, submitBugReport, type BugReportSnapshot, type ReportTrail, type TrailEvent, type TrailSample } from './ui/report'
 import * as T from 'three'
 import { RoomEnvironment } from 'three/examples/jsm/environments/RoomEnvironment.js'
 import { EffectComposer } from 'three/examples/jsm/postprocessing/EffectComposer.js'
@@ -131,7 +131,8 @@ async function start(level: Chamber, advanceToPlay = false, loaded?: Awaited<Ret
         void main(){
           vec4 c = texture2D(tDiffuse, v);
           if (any(isnan(c)) || any(isinf(c))) c = vec4(0.,0.,0.,1.);
-          gl_FragColor = clamp(c, 0., 32.);
+          // A lower ceiling keeps tiny HDR emitters from blooming into hard-edged blobs.
+          gl_FragColor = clamp(c, 0., 16.);
         }`,
     })
     composer.insertPass(sanitize,2)
@@ -698,11 +699,15 @@ async function start(level: Chamber, advanceToPlay = false, loaded?: Awaited<Ret
     reportCode.value = encodeBugReport(activeSnapshot)
   }
 
+  let localReportApi: boolean | null = null
+
   async function refreshOpenQueue() {
     const data = await fetchOpenReports()
+    localReportApi = !!data
     if (!data) {
       reportBadge.hidden = true
       reportQueue.hidden = true
+      if (reportOpen && !reportSubmit.disabled) reportSubmit.textContent = 'Report on GitHub'
       return
     }
     reportBadge.hidden = data.openCount === 0
@@ -765,7 +770,7 @@ async function start(level: Chamber, advanceToPlay = false, loaded?: Awaited<Ret
     }
     refreshReportCode()
     reportSubmit.disabled = false
-    reportSubmit.textContent = 'Send report'
+    reportSubmit.textContent = localReportApi === false ? 'Report on GitHub' : 'Send report'
     reportCopy.textContent = 'Copy code'
     reportStatus.hidden = true
     reportStatus.className = 'report-status'
@@ -785,11 +790,50 @@ async function start(level: Chamber, advanceToPlay = false, loaded?: Awaited<Ret
   async function sendCurrentReport() {
     if (!activeSnapshot || reportSubmit.disabled) return
     refreshReportCode()
+    const snapshot = activeSnapshot
+    const screenshot = activeScreenshot
+
+    const openGitHubFallback = () => {
+      localReportApi = false
+      const issueUrl = buildGitHubIssueUrl(snapshot, window.location.href)
+      void copyTextReliable(reportCode.value, reportCode)
+      window.open(issueUrl, '_blank', 'noopener,noreferrer')
+      reportStatus.className = 'report-status'
+      reportStatus.textContent = ''
+      reportStatus.append(document.createTextNode('GitHub Issue opened (replay code copied) — '))
+      const issueLink = document.createElement('a')
+      issueLink.href = issueUrl
+      issueLink.target = '_blank'
+      issueLink.rel = 'noopener noreferrer'
+      issueLink.textContent = 'Open GitHub Issue'
+      reportStatus.append(issueLink)
+      if (screenshot) {
+        reportStatus.append(document.createTextNode(' · '))
+        const shotLink = document.createElement('a')
+        shotLink.href = '#'
+        shotLink.textContent = 'Download screenshot (.png)'
+        shotLink.onclick = (e) => {
+          e.preventDefault()
+          downloadScreenshot(screenshot, snapshot.num)
+        }
+        reportStatus.append(shotLink)
+      }
+      reportStatus.hidden = false
+      reportSubmit.disabled = false
+      reportSubmit.textContent = 'Report on GitHub'
+    }
+
+    if (localReportApi === false) {
+      openGitHubFallback()
+      return
+    }
+
     reportSubmit.disabled = true
     reportSubmit.textContent = 'Sending…'
     const trail: ReportTrail = { samples: [...trailSamples], events: [...trailEvents] }
-    const res = await submitBugReport(activeSnapshot, activeScreenshot, trail)
+    const res = await submitBugReport(snapshot, screenshot, trail)
     if (res.ok) {
+      localReportApi = true
       reportStatus.className = 'report-status'
       reportStatus.textContent = `✓ Saved as ${res.id} (${res.openCount} open in queue) — come back to chat anytime and ask me to check your reports!`
       reportStatus.hidden = false
@@ -799,11 +843,7 @@ async function start(level: Chamber, advanceToPlay = false, loaded?: Awaited<Ret
         if (reportOpen) closeReport()
       }, 900)
     } else {
-      reportStatus.className = 'report-status err'
-      reportStatus.textContent = 'Local report server unreachable — click Copy code instead.'
-      reportStatus.hidden = false
-      reportSubmit.disabled = false
-      reportSubmit.textContent = 'Retry send'
+      openGitHubFallback()
     }
   }
 

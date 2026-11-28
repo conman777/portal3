@@ -3508,6 +3508,11 @@ canvas {
   color: #7df2b2;
   font: 500 11px/1.35 'IBM Plex Mono', monospace;
 }
+.report-status a {
+  color: #b8ffdb;
+  text-decoration: underline;
+  font-weight: 600;
+}
 .report-status.err {
   background: rgba(255, 110, 80, 0.14);
   border-color: rgba(255, 110, 80, 0.4);

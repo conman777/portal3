@@ -90,7 +90,10 @@ export const chamber10: Chamber = {
           buttonId: 'R_EXIT',
           points: [
             [23.93, 2.93, 1.4],
-            [23.93, 2.93, 7.42],
+            // Over P_EAST_PULL, landing above the R_BRIDGE indicator.
+            [23.93, 5.45, 1.4],
+            [23.93, 5.45, 7.42],
+            [23.93, 3.75, 7.42],
           ],
         },
       ],

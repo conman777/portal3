@@ -234,12 +234,16 @@ export function buildSpaceObservatory(scene: T.Scene, level: Chamber, shellRoot:
         bool onWest  = abs(vGlassW.x - uRoomMin.x) < 0.08 && vGlassN.x > 0.92;
         bool onNorthBay = abs(vGlassW.z - uRoomMin.z) < 0.08 && vGlassN.z > 0.92 && vGlassW.x > 12.8;
         bool outerGlass = inHeight && (onSouth || onEast || onWest || onNorthBay);
+        // Antialias the mullion grid by its screen footprint (see biome-domes).
+        vec2 gCoord = vec2(vGlassW.x + vGlassW.z, vGlassW.y) / 3.25;
+        float gAA = min(length(fwidth(gCoord)), 0.25);
         if (outerGlass) {
           vec3 gV = vViewPosition / max(length(vViewPosition), 1e-4);
           float gFres = pow(max(0.0, 1.0 - abs(dot(normal, gV))), 3.0);
-          vec2 gTile = abs(fract(vec2(vGlassW.x + vGlassW.z, vGlassW.y) / 3.25) - 0.5);
-          float mullion = smoothstep(0.478, 0.493, max(gTile.x, gTile.y));
-          float bevel = smoothstep(0.490, 0.498, max(gTile.x, gTile.y));
+          vec2 gTile = abs(fract(gCoord) - 0.5);
+          float fade = 1.0 - smoothstep(0.02, 0.08, gAA);
+          float mullion = smoothstep(0.478 - gAA, 0.493 + gAA * 0.5, max(gTile.x, gTile.y)) * mix(0.55, 1.0, fade);
+          float bevel = smoothstep(0.490 - gAA, 0.498 + gAA * 0.5, max(gTile.x, gTile.y)) * fade;
           outgoingLight = mix(vec3(0.05, 0.12, 0.17) + vec3(0.24, 0.44, 0.58) * gFres, vec3(0.035, 0.048, 0.06), mullion * 0.92);
           outgoingLight += vec3(0.22, 0.36, 0.44) * bevel * 0.45;
           diffuseColor.a = clamp(0.08 + 0.42 * gFres + 0.84 * mullion, 0.0, 0.96);
@@ -265,7 +269,11 @@ export function buildSpaceObservatory(scene: T.Scene, level: Chamber, shellRoot:
   })
 
   // Shadow-joint backing behind outer glass walls is discarded in play mode so stars shine cleanly through
-  const backingCutMat = new T.MeshStandardMaterial({ color: 0x090d10, roughness: 0.72, metalness: 0.08 })
+  const backingCutMat = new T.MeshStandardMaterial({ color: 0x090d10, roughness: 0.72, metalness: 0.08,
+    // Match the glass's push-back so the recessed joint backing stays behind the
+    // wall face. Without it, grazing views let the backing win the depth test and
+    // the inner walls broke into 20-40 cm black stair-steps.
+    polygonOffset: true, polygonOffsetFactor: 2, polygonOffsetUnits: 2 })
   backingCutMat.onBeforeCompile = (shader) => {
     Object.assign(shader.uniforms, outerBounds)
     shader.vertexShader = shader.vertexShader

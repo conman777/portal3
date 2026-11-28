@@ -351,6 +351,11 @@ function createPerimeterGlass(level: Chamber, shellRoot: T.Object3D, style: Glas
   const [x1, y1, z1] = level.room.max
   const northCut = style.northClearX ?? (x0 + (x1 - x0) * 0.55)
   const humidity = style.humidityBand ?? 0
+  // Baked panel niches found below; their interiors stay opaque (see bayExpr use).
+  const niches: T.Box3[] = []
+  const bayExpr = (p: string) => niches.map((b) =>
+    `(all(greaterThan(${p}, vec3(${b.min.toArray().map((v) => v.toFixed(3)).join(',')}))) && all(lessThan(${p}, vec3(${b.max.toArray().map((v) => v.toFixed(3)).join(',')}))))`,
+  ).join(' || ') || 'false'
 
   const outerBounds = {
     uRoomMin: { value: new T.Vector3(x0, y0, z0) },
@@ -402,14 +407,20 @@ function createPerimeterGlass(level: Chamber, shellRoot: T.Object3D, style: Glas
         bool onEast  = abs(vGlassW.x - uRoomMax.x) < 0.08 && vGlassN.x < -0.92;
         bool onWest  = abs(vGlassW.x - uRoomMin.x) < 0.08 && vGlassN.x > 0.92;
         bool onNorthBay = abs(vGlassW.z - uRoomMin.z) < 0.08 && vGlassN.z > 0.92 && vGlassW.x > ${northCut.toFixed(2)};
-        bool outerGlass = inHeight && (onSouth || onEast || onWest || onNorthBay);
+        bool outerGlass = inHeight && (onSouth || onEast || onWest || onNorthBay) && !(${bayExpr('vGlassW')});
+        // Screen-space footprint of the mullion grid, taken outside the branch so
+        // the derivatives stay defined. It widens the line ramps at grazing angles,
+        // where 2-5 cm mullions otherwise break into dashed shimmer.
+        vec2 gCoord = vec2(vGlassW.x + vGlassW.z, vGlassW.y) / ${style.mullionPitch.toFixed(2)};
+        float gAA = min(length(fwidth(gCoord)), 0.25);
         if (outerGlass) {
           vec3 gV = vViewPosition / max(length(vViewPosition), 1e-4);
           float om = clamp(1.0 - abs(dot(normal, gV)), 0.0, 1.0);
           float gFres = om * om * om;
-          vec2 gTile = abs(fract(vec2(vGlassW.x + vGlassW.z, vGlassW.y) / ${style.mullionPitch.toFixed(2)}) - 0.5);
-          float mullion = smoothstep(0.480, 0.494, max(gTile.x, gTile.y));
-          float bevel = smoothstep(0.491, 0.498, max(gTile.x, gTile.y));
+          vec2 gTile = abs(fract(gCoord) - 0.5);
+          float fade = 1.0 - smoothstep(0.02, 0.08, gAA);
+          float mullion = smoothstep(0.480 - gAA, 0.494 + gAA * 0.5, max(gTile.x, gTile.y)) * mix(0.55, 1.0, fade);
+          float bevel = smoothstep(0.491 - gAA, 0.498 + gAA * 0.5, max(gTile.x, gTile.y)) * fade;
           float mistEdge = ${humidity.toFixed(3)} * smoothstep(uRoomMin.y + 2.8, uRoomMin.y + 0.2, vGlassW.y);
           vec3 glassCol = vec3(${style.glassRgb.join(', ')}) + vec3(${style.fresnelRgb.join(', ')}) * (gFres + mistEdge * 0.7);
           outgoingLight = mix(glassCol, vec3(${style.mullionRgb.join(', ')}), mullion * 0.94);
@@ -423,7 +434,11 @@ function createPerimeterGlass(level: Chamber, shellRoot: T.Object3D, style: Glas
       )
   }
 
-  const backingCutMat = new T.MeshStandardMaterial({ color: 0x0b0f10, roughness: 0.72, metalness: 0.08 })
+  const backingCutMat = new T.MeshStandardMaterial({ color: 0x0b0f10, roughness: 0.72, metalness: 0.08,
+    // Match the glass's push-back so the recessed joint backing stays behind the
+    // wall face. Without it, grazing views let the backing win the depth test and
+    // the inner walls broke into 20-40 cm black stair-steps.
+    polygonOffset: true, polygonOffsetFactor: 2, polygonOffsetUnits: 2 })
   backingCutMat.onBeforeCompile = (shader) => {
     Object.assign(shader.uniforms, outerBounds)
     shader.vertexShader = shader.vertexShader
@@ -449,7 +464,7 @@ function createPerimeterGlass(level: Chamber, shellRoot: T.Object3D, style: Glas
         bool isWall = abs(vBackN.y) < 0.35 && vBackW.y > uRoomMin.y + 0.18 && vBackW.y < uRoomMax.y - 0.18;
         bool onOuter = vBackW.z > uRoomMax.z - 0.35 || vBackW.x > uRoomMax.x - 0.35 || vBackW.x < uRoomMin.x + 0.35
                     || (vBackW.z < uRoomMin.z + 0.35 && vBackW.x > ${northCut.toFixed(2)});
-        if (isWall && onOuter) discard;`,
+        if (isWall && onOuter && !(${bayExpr('vBackW')})) discard;`,
       )
   }
 
@@ -465,6 +480,29 @@ function createPerimeterGlass(level: Chamber, shellRoot: T.Object3D, style: Glas
     keepOuts.push(new T.Box3(ec.clone().addScalar(-2.2), ec.clone().addScalar(2.2)))
   }
   const inKeepOut = (pt: T.Vector3) => keepOuts.some((b) => b.containsPoint(pt))
+  // Baked panel bays (backing plate, hinge linkage) stay solid so the bay frame
+  // doesn't float around see-through gaps on glass walls.
+  const panelBays = level.panels.map((p) => {
+    const half = new T.Vector3()
+    for (const [axis, extent] of [[p.right, p.halfWidth + 1.2], [p.up, p.halfHeight + 0.8], [p.normal, 1.5]] as const)
+      half.add(new T.Vector3(Math.abs(axis[0]), Math.abs(axis[1]), Math.abs(axis[2])).multiplyScalar(extent))
+    const c = new T.Vector3(...p.origin)
+    return new T.Box3(c.clone().sub(half), c.clone().add(half))
+  })
+  const meshBounds = new T.Box3()
+  // A baked Edge band frame much larger than its panel marks a recessed bay
+  // (Ch04 P_SPAN_LOW). Keep its back face solid instead of see-through glass.
+  shellRoot.updateMatrixWorld(true)
+  shellRoot.traverse((node) => {
+    if (!(node instanceof T.Mesh) || (node.material as T.Material).name !== 'Edge band') return
+    meshBounds.setFromObject(node)
+    const i = panelBays.findIndex((bay) => bay.containsBox(meshBounds))
+    if (i < 0) return
+    const p = level.panels[i], size = meshBounds.getSize(new T.Vector3())
+    if (Math.max(size.x, size.y, size.z) < 2 * Math.max(p.halfWidth, p.halfHeight) + 0.8) return
+    // Grow 10 cm along the wall normal; shrink 6 cm in-plane to stay inside the frame.
+    niches.push(meshBounds.clone().expandByVector(new T.Vector3(...p.normal.map((n) => (Math.abs(n) > 0.5 ? 0.1 : -0.06)))))
+  })
   const onOuterGlassWall = (pt: T.Vector3) => {
     if (pt.y <= y0 + 0.2 || pt.y >= y1 - 0.2) return false
     return (
@@ -511,6 +549,8 @@ function createPerimeterGlass(level: Chamber, shellRoot: T.Object3D, style: Glas
       mat.emissiveIntensity === 0 &&
       (mat.name.includes('Trim') || mat.name.includes('Band') || mat.name.includes('Louver') || mat.name.includes('Vent'))
     if (!isBasalt && !isBacking && !isTrimOnWall) return
+    meshBounds.setFromObject(node)
+    if (panelBays.some((bay) => bay.containsBox(meshBounds))) return
     node.userData.spaceGlass = true
     swapped.push({ mesh: node, original: mat, isBacking: isBacking || isTrimOnWall })
   })

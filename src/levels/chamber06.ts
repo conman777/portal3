@@ -50,20 +50,20 @@ export const chamber06: Chamber = {
   buttons: [{ id: 'B_WEST', center: [7,0,6.5], radius: .96 }],
   fizzlers: [{ id: 'grill', center: [12,4.7,7], size: [.12,12.6,14], disabledBy: ['R_FIZZ','B_WEST'],
     wires: [
-      { buttonId: 'R_FIZZ', points: [[5.8,5.4,.07],[12,5.4,.07]] },
+      { buttonId: 'R_FIZZ', points: [[5.8,5.4,.07],[5.8,7.35,.07],[12,7.35,.07]] },
       { buttonId: 'B_WEST', points: [[7,.03,6.5],[8.7,.03,6.5],[8.7,.03,.07],[8.7,1.1,.07],[12,1.1,.07]] },
     ] }],
   doors: [
     { ...shell.doors[0], requiredButtons: ['R_EAST','R_EXIT'], wires: [
-      { buttonId: 'R_EAST', points: [[18.5,.03,9.7],[23.94,.03,9.7],[23.94,1.3,9.7]] },
-      { buttonId: 'R_EXIT', points: [[18.5,.45,13.93],[23.94,.45,13.93],[23.94,.45,11.95]] },
+      { buttonId: 'R_EAST', points: [[18.5,.03,9.7],[18.5,.03,9.2],[23.94,.03,9.2],[23.94,.9,9.2]] },
+      { buttonId: 'R_EXIT', points: [[18.5,.45,13.93],[23.94,.45,13.93],[23.94,.45,12.15]] },
     ] },
     // The ballast keeps the receiving aperture exposed during the final alignment.
     { id: 'receiver-cover', kind: 'shutter', center: [23.86,0,6], width: 1.95, height: 2.5,
       rotation: [0,-Math.SQRT1_2,0,Math.SQRT1_2], requiredButtons: ['B_WEST'],
       wires: [{ buttonId: 'B_WEST', points: [[7,.03,6.5],[7,.03,3.12],[23.88,.03,3.12],[23.88,.03,5.01]] }] },
     { id: 'vault', kind: 'shutter', center: [22.5,0,3.22], width: 3, height: 3.25, requiredButtons: ['R_FIZZ'],
-      wires: [{ buttonId: 'R_FIZZ', points: [[12,5.4,.07],[22.5,5.4,.07],[22.5,3.48,.08],[22.5,3.48,3.22]] }] },
+      wires: [{ buttonId: 'R_FIZZ', points: [[12,7.35,.07],[22.5,7.35,.07],[22.5,3.48,.08],[22.5,3.48,3.22]] }] },
   ],
   annotations: [
     { label: 'Optical shelf', paths: [[[0,4.91,11.8],[5.8,4.91,11.8],[5.8,5.4,.16]]] },

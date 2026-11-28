@@ -154,8 +154,10 @@ export function transportFixtures(scene: T.Scene, level: Chamber, assets: Assets
     const waterDepth = waterY - floorY
     if (spanX >= 3 && spanZ >= 3 && waterDepth >= 0.22) {
       const housingMat = new T.MeshStandardMaterial({ color: 0x181d20, roughness: 0.34, metalness: 0.78 })
-      const cyanLensMat = new T.MeshBasicMaterial({ color: new T.Color(0.55, 2.55, 3.1) })
-      const warmLensMat = new T.MeshBasicMaterial({ color: new T.Color(2.9, 1.42, 0.42) })
+      // Keep the lenses just over the bloom threshold: at 3x they refracted into
+      // clipped white blobs with dark ringing and coloured fringes.
+      const cyanLensMat = new T.MeshBasicMaterial({ color: new T.Color(0.34, 1.28, 1.52) })
+      const warmLensMat = new T.MeshBasicMaterial({ color: new T.Color(1.5, 0.82, 0.3) })
       const makePoolMat = (rgb: [number, number, number]) =>
         new T.ShaderMaterial({
           transparent: true,
@@ -435,9 +437,9 @@ export function transportFixtures(scene: T.Scene, level: Chamber, assets: Assets
             const center = alongX ? x : z
             const sign = alongX ? Math.round(Math.cos(rot)) : Math.round(Math.sin(rot))
             const edge = (alongX ? z : x) - sign * .015
-            return `slope.${alongX ? 'y' : 'x'} -= ${sign.toFixed(1)} * .95 * exp(-length(vec2(
+            return `slope.${alongX ? 'y' : 'x'} -= ${sign.toFixed(1)} * .34 * exp(-length(vec2(
               max(0.,abs(vWaterWorld.${axis} - ${center.toFixed(4)}) - ${(len/2).toFixed(4)}),
-              vWaterWorld.${cross} - ${edge.toFixed(4)})) / .014);`
+              vWaterWorld.${cross} - ${edge.toFixed(4)})) / .022);`
           }).join('\n')}
           vec3 wN = normalize(vec3(-slope.x, 1.0, -slope.y));
           normal = mat3(viewMatrix) * wN;
@@ -480,7 +482,7 @@ export function transportFixtures(scene: T.Scene, level: Chamber, assets: Assets
           if (uHasRefract > 0.5 && vRefractClip.w > 0.001) {
             vec2 refrBase = clamp(vRefractClip.xy / vRefractClip.w * 0.5 + 0.5, vec2(0.002), vec2(0.998));
             // Stable physical refraction normal so submerged floodlights & pipes ripple smoothly without swimming
-            vec3 refrN = normalize(vec3(-slope.x * 1.45, 1.0, -slope.y * 1.45));
+            vec3 refrN = normalize(vec3(-slope.x * 1.15, 1.0, -slope.y * 1.15));
             if (dot(-V, refrN) > -0.02) refrN = vec3(0.0, 1.0, 0.0);
             vec3 bentRay = refract(-V, refrN, 1.0 / 1.333);
             float travel = min(uBasinDepth, 2.2) / max(0.38, -bentRay.y);
@@ -497,8 +499,10 @@ export function transportFixtures(scene: T.Scene, level: Chamber, assets: Assets
             float dBelow = max(vWaterWorld.y - hit.y, 0.0);
             float path = min(distance(hit, vWaterWorld), 8.0);
             float refrLod = min(0.95, path * 0.24);
-            // Physical subtle chromatic dispersion along the refracted ray offset (crisp shimmer, zero rainbow fringe)
-            vec2 disp = (ruv - refrBase) * 0.045;
+            // Subtle dispersion along the refracted offset, capped so steep slopes
+            // (meniscus, wave crests) can't split bright lamps into rainbow bands.
+            vec2 refrOffset = ruv - refrBase;
+            vec2 disp = refrOffset * 0.01 / max(1.0, length(refrOffset) * 40.0);
             vec2 ruvR = clamp(ruv - disp, vec2(0.002), vec2(0.998));
             vec2 ruvB = clamp(ruv + disp, vec2(0.002), vec2(0.998));
             vec3 Lb = vec3(

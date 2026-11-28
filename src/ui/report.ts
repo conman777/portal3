@@ -200,6 +200,70 @@ export async function deleteBugReport(id: string): Promise<{ ok: boolean; openCo
   }
 }
 
+export const GITHUB_ISSUES_REPO = 'conman777/portal3'
+
+export function buildGitHubIssueUrl(snapshot: BugReportSnapshot, pageHref?: string): string {
+  const code = encodeBugReport(snapshot)
+  const summary = formatReportSummary(snapshot)
+  const note = snapshot.note?.trim() ?? ''
+  const titleText = note ? note.slice(0, 72) : `Bug in Chamber ${snapshot.num}`
+  const title = `[CH ${snapshot.num}] ${titleText}`
+
+  let replayUrl = ''
+  if (pageHref) {
+    try {
+      const u = new URL(pageHref)
+      u.searchParams.set('report', code)
+      replayUrl = u.toString()
+    } catch {
+      // Ignore invalid pageHref
+    }
+  }
+
+  const lines: string[] = [
+    note ? `### Player Note\n${note}` : '### Player Note\n_(no note entered)_',
+    '',
+    `### Snapshot`,
+    `- **Summary:** \`${summary}\``,
+    `- **Chamber:** \`${snapshot.ch}\` (mode: \`${snapshot.mode}\`)`,
+    `- **Position:** \`[${snapshot.pos.join(', ')}]\` · **Look:** \`[${snapshot.look.join(', ')}]\``,
+    `- **Flags:** grounded=${snapshot.flags.grounded}, crouch=${snapshot.flags.crouch}, held=${snapshot.flags.held ?? 'none'}`,
+    `- **Portals:** blue=${snapshot.portals.blue ? `${snapshot.portals.blue.panel}` : 'none'}, orange=${snapshot.portals.red ? `${snapshot.portals.red.panel}` : 'none'}`,
+    `- **Graphics:** ${snapshot.gfx.tier} (pref=${snapshot.gfx.pref}), ${snapshot.gfx.w}x${snapshot.gfx.h} @${snapshot.gfx.dpr}x, touch=${snapshot.gfx.touch}, ${snapshot.gfx.fps} FPS`,
+  ]
+  if (snapshot.errs.length > 0) {
+    lines.push(`- **Errors:** ${snapshot.errs.map((e) => `\`${e}\``).join('; ')}`)
+  }
+  if (replayUrl) {
+    lines.push('', `### Instant Replay Link`, `[Jump straight to this spot in Portal 3](${replayUrl})`)
+  }
+  lines.push(
+    '',
+    '### Replay Code',
+    '```',
+    code,
+    '```',
+    '',
+    `> _Tip: Click "Download screenshot (.png)" in the game and drag & drop it here if helpful._`,
+  )
+
+  const params = new URLSearchParams({
+    labels: 'bug,player-report',
+    title,
+    body: lines.join('\n'),
+  })
+  return `https://github.com/${GITHUB_ISSUES_REPO}/issues/new?${params.toString()}`
+}
+
+export function downloadScreenshot(dataUrl: string, chamberNum: string) {
+  const a = document.createElement('a')
+  a.href = dataUrl
+  a.download = `portal3-ch${chamberNum}-bug.png`
+  document.body.appendChild(a)
+  a.click()
+  a.remove()
+}
+
 export async function copyTextReliable(text: string, fallbackEl?: HTMLTextAreaElement | null): Promise<boolean> {
   if (typeof navigator !== 'undefined' && navigator.clipboard?.writeText) {
     try {

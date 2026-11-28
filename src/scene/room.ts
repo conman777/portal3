@@ -14,6 +14,79 @@ import { leafPosition, type ChamberPhysics } from '../physics/chamber'
 export const cutawayWalls = new Set(['ceiling', 'laser-hanger', 'left', 'south', 'alcove-roof', 'gallery-screen', 'gallery-sill',
   'bulkhead-south', 'bulkhead-header', 'sight-screen', 'prism-vault-header'])
 
+const mountedOnGlass: Record<string, string[]> = { chamber07: ['P_CATCH_MID'], chamber08: ['P_HIGH_BAY'] }
+
+/**
+ * Narrow a baked observation window (on a z-facing wall) by sliding one jamb
+ * `dx` metres into the opening. The glazing, frame, groove and jamb returns
+ * move; the wall face they uncover is patched with a quad that reuses the
+ * neighbouring panel's material and lightmap texel, so a wall-mounted socket
+ * next to the old jamb sits on solid wall.
+ */
+function narrowWindow(wall: T.Object3D, edge: number, dx: number, y0: number, y1: number) {
+  const [lo, hi] = dx < 0 ? [edge - 0.1, edge + 0.25] : [edge - 0.25, edge + 0.1]
+  const point = new T.Vector3(), normal = new T.Vector3()
+  let face: { mesh: T.Mesh, uv1: T.Vector2 } | undefined
+  wall.updateWorldMatrix(true, true)
+  wall.traverse(node => {
+    if (!(node instanceof T.Mesh)) return
+    const positions = node.geometry.getAttribute('position'), normals = node.geometry.getAttribute('normal')
+    const lightUv = node.geometry.getAttribute('uv1')
+    const wallFace = node.material.name === 'Basalt 0'
+    if (wallFace && lightUv && !face) {
+      // Lightmap texel at the centre of a front-facing triangle on the solid
+      // panel beside the opening (inside one atlas island, clear of jamb AO).
+      const index = node.geometry.index, tri = [new T.Vector3(), new T.Vector3(), new T.Vector3()]
+      const target = new T.Vector2(edge - Math.sign(dx) * 0.45, (y0 + y1) / 2)
+      let best = Infinity
+      for (let t = 0; t < (index ? index.count : positions.count) / 3; t++) {
+        const ids = [0, 1, 2].map(k => index ? index.getX(t * 3 + k) : t * 3 + k)
+        ids.forEach((id, k) => node.localToWorld(tri[k].fromBufferAttribute(positions, id)))
+        normal.fromBufferAttribute(normals, ids[0]).transformDirection(node.matrixWorld)
+        if (normal.z < 0.9 || tri.some(v => Math.abs(v.z) > 0.01)) continue
+        const cx = (tri[0].x + tri[1].x + tri[2].x) / 3, cy = (tri[0].y + tri[1].y + tri[2].y) / 3
+        const score = Math.hypot(cx - target.x, cy - target.y)
+        if (score >= best || (cx - edge) * Math.sign(dx) > 0) continue
+        best = score
+        const uv1 = ids.reduce((sum, id) => sum.add(new T.Vector2().fromBufferAttribute(lightUv, id)), new T.Vector2())
+        face = { mesh: node, uv1: uv1.divideScalar(3) }
+      }
+    }
+    let moved = false
+    for (let i = 0; i < positions.count; i++) {
+      node.localToWorld(point.fromBufferAttribute(positions, i))
+      if (point.z < -0.3) continue
+      normal.fromBufferAttribute(normals, i).transformDirection(node.matrixWorld)
+      if (point.x < lo || point.x > hi) continue
+      if (wallFace) {
+        if (Math.abs(normal.x) < 0.9 || point.y < y0 - 0.02 || point.y > y1 + 0.02) continue
+      } else if (point.y < y0 - 0.2 || point.y > y1 + 0.2) continue
+      point.x += dx
+      node.worldToLocal(point)
+      positions.setXYZ(i, point.x, point.y, point.z)
+      moved = true
+    }
+    if (moved) {
+      positions.needsUpdate = true
+      node.geometry.computeBoundingSphere()
+      node.geometry.computeBoundingBox()
+    }
+  })
+  if (!face) return
+  const width = Math.abs(dx) + 0.01, height = y1 - y0
+  const patch = new T.PlaneGeometry(width, height)
+  const texel = face.uv1
+  patch.setAttribute('uv1', new T.Float32BufferAttribute(Array.from({ length: 4 }, () => texel.toArray()).flat(), 2))
+  const uv = patch.getAttribute('uv')
+  for (let i = 0; i < uv.count; i++) uv.setXY(i, uv.getX(i) * width / 1.2, uv.getY(i) * height / 1.2)
+  const infill = new T.Mesh(patch, face.mesh.material)
+  infill.position.set(edge + dx / 2 - Math.sign(dx) * 0.005, (y0 + y1) / 2, 0.0004)
+  infill.receiveShadow = infill.castShadow = true
+  wall.add(infill)
+  wall.updateWorldMatrix(true, false)
+  infill.applyMatrix4(wall.matrixWorld.clone().invert())
+}
+
 export function buildRoom(scene: T.Scene, l: Chamber, assets: Assets) {
   scene.background = new T.Color(0x727e7d)
   const steel = metal(0x454c4d, 0.42, 0.63),
@@ -43,9 +116,51 @@ export function buildRoom(scene: T.Scene, l: Chamber, assets: Assets) {
     // Support the full vent housing across the opening in the near jamb.
     box(scene, [1.32, .52, 1.02], [w + .66, 1.15, .75], trim).name = 'right'
   }
+  if (l.id === 'chamber02') {
+    // The baked panel-hinge blocks above P_NW stand proud of the enamel and
+    // read as two black squares on the panel face. Seat them behind it.
+    const wall = assets.shell.getObjectByName('left')
+    wall?.updateWorldMatrix(true, true)
+    wall?.traverse(node => {
+      if (!(node instanceof T.Mesh) || node.material.name !== 'Basalt 2') return
+      const positions = node.geometry.getAttribute('position')
+      const point = new T.Vector3()
+      for (let i = 0; i < positions.count; i++) {
+        node.localToWorld(point.fromBufferAttribute(positions, i))
+        if (point.x <= -0.02 || point.y < 10.2 || point.y > 10.52) continue
+        point.x -= .15
+        node.worldToLocal(point)
+        positions.setXYZ(i, point.x, point.y, point.z)
+      }
+      positions.needsUpdate = true
+      node.geometry.computeBoundingSphere()
+    })
+  }
+  // rec-1 (Ch03) and R_FIZZ (Ch06) are pinned by their beam geometry and used
+  // to straddle the observation window's jamb. Pull that jamb clear of them.
+  const observatory = assets.shell.getObjectByName('observatory')
+  if (observatory && l.id === 'chamber03') narrowWindow(observatory, 10.06, -0.8, 3.62, 6.28)
+  if (observatory && l.id === 'chamber06') narrowWindow(observatory, 6.12, 0.68, 3.62, 6.28)
+  if (l.id === 'chamber08') {
+    // P_HIGH_BAY moved 6 cm west so its lower corner clears the east-floor
+    // deck edge (x 17.1) while the ballast drop onto B_HIGH keeps its margin.
+    // Carry the baked enamel and edge band with it.
+    const bay = assets.shell.getObjectByName('north-bay')
+    bay?.updateWorldMatrix(true, true)
+    bay?.traverse(node => {
+      if (!(node instanceof T.Mesh) || !['Porcelain enamel', 'Edge band'].includes(node.material.name)) return
+      const bounds = new T.Box3().setFromObject(node)
+      if (bounds.min.x < 15 || bounds.max.x > 17.5 || bounds.min.y < 4 || bounds.max.y > 7) return
+      const parent = node.parent!
+      const origin = parent.worldToLocal(new T.Vector3())
+      node.position.add(parent.worldToLocal(new T.Vector3(-0.06, 0, 0)).sub(origin))
+    })
+  }
   if (l.id === 'chamber11') {
-    const oldBaffle = assets.shell.getObjectByName('catch-baffle')
-    if (oldBaffle) oldBaffle.visible = false
+    // Detach (not just hide) the legacy baffle: the static batcher below merges
+    // visible child primitives regardless of a hidden parent, which left its
+    // shadow-joint skin as an opaque black slab behind the clear backstop.
+    assets.shell.getObjectByName('catch-baffle')?.removeFromParent()
   }
   const staticRoots = new Set<T.Object3D>(assets.shell.children)
   scene.add(...assets.shell.children.slice())
@@ -92,6 +207,33 @@ export function buildRoom(scene: T.Scene, l: Chamber, assets: Assets) {
     group.name = p.wall
     scene.add(group)
     panelFrame(p).decompose(group.position, group.quaternion, group.scale)
+    if (mountedOnGlass[l.id]?.includes(p.id)) {
+      // These panels sit on biome glass with no baked surround. A dark backing
+      // plate and a proud steel border seat them in the glazing.
+      const [hw, hh] = [p.halfWidth, p.halfHeight]
+      group.updateWorldMatrix(true, false)
+      // Stop each border bar where it would run into an adjoining slab (the
+      // Ch08 east deck meets P_HIGH_BAY's lower-right corner).
+      const bar = (size: number[], at: number[]) => {
+        const half = new T.Vector3(...size).multiplyScalar(0.5)
+        const lo = new T.Vector3(...at).sub(half), hi = new T.Vector3(...at).add(half)
+        const axis = size[0] > size[1] ? 'x' : 'y'
+        for (const wall of l.walls) {
+          if (wall.rotation || wall.id === p.wall) continue
+          const extent = new T.Vector3(...wall.size).multiplyScalar(0.5)
+          const a = group.worldToLocal(new T.Vector3(...wall.center).sub(extent))
+          const b = group.worldToLocal(new T.Vector3(...wall.center).add(extent))
+          const [wlo, whi] = [a.clone().min(b), a.max(b)]
+          if (lo.x >= whi.x || hi.x <= wlo.x || lo.y >= whi.y || hi.y <= wlo.y || lo.z >= whi.z || hi.z <= wlo.z) continue
+          if (wlo[axis] > lo[axis]) hi[axis] = Math.min(hi[axis], wlo[axis])
+          else lo[axis] = Math.max(lo[axis], whi[axis])
+        }
+        box(group, hi.clone().sub(lo).toArray(), lo.add(hi).multiplyScalar(0.5).toArray(), steel)
+      }
+      box(group, [2 * hw + 0.28, 2 * hh + 0.28, 0.05], [0, 0, -0.04], trim)
+      for (const sy of [-1, 1]) bar([2 * hw + 0.28, 0.08, 0.07], [0, sy * (hh + 0.1), 0.02])
+      for (const sx of [-1, 1]) bar([0.08, 2 * hh + 0.12, 0.07], [sx * (hw + 0.1), 0, 0.02])
+    }
     const centered = l.id === 'chamber02' && p.wall === 'launch'
     const stencil = print(group, l.number, [centered ? 0 : p.halfWidth * 0.6, centered ? 0 : p.halfHeight - 0.75, 0.0155], 1.6, 1, 0, '#848e86')
     stencil.material.transparent = false
@@ -130,7 +272,11 @@ export function buildRoom(scene: T.Scene, l: Chamber, assets: Assets) {
         `
         float grazing = pow(max(0., 1. - abs(dot(normal / max(length(normal), 1e-4), vViewPosition / max(length(vViewPosition), 1e-4)))), 3.0);
         vec2 edgeDistance = paneHalfSize - abs(paneCoord);
-        float edge = 1.-smoothstep(.006,.027,min(edgeDistance.x,edgeDistance.y));
+        // Widen the 2 cm edge highlight by its screen footprint so it doesn't
+        // break into dashes on panes seen edge-on.
+        float edgeMin = min(edgeDistance.x,edgeDistance.y);
+        float edgeAA = min(fwidth(edgeMin), .08);
+        float edge = (1.-smoothstep(.006,.027+edgeAA*1.5,edgeMin)) * (1.-smoothstep(.02,.06,edgeAA)*.6);
         vec3 viewDir = vViewPosition/max(length(vViewPosition),1e-4);
         float diagonal = paneCoord.x*.48 + paneCoord.y + viewDir.x*.7;
         float band = 1.-smoothstep(.12,.67,abs(diagonal-.3));
@@ -159,6 +305,7 @@ export function buildRoom(scene: T.Scene, l: Chamber, assets: Assets) {
     })
     dots.wrapS = T.RepeatWrapping
     dots.repeat.x = depth * 2
+    dots.anisotropy = 8
     if (height >= 0.6) {
       const strip = new T.Mesh(
         new T.PlaneGeometry(depth, 0.055),
@@ -189,24 +336,39 @@ export function buildRoom(scene: T.Scene, l: Chamber, assets: Assets) {
       }
     }
   }
-  scene.add(new T.HemisphereLight(0xf5f7ee, 0x586679, 0.20))
+  // A touch more sky/ground fill lifts faces the bake left near-black (gallery
+  // undersides, vault interiors, deck returns) without flattening contrast.
+  scene.add(new T.HemisphereLight(0xf5f7ee, 0x66727f, 0.30))
   const key = new T.DirectionalLight(0xfff4de, 0.62)
   key.position.set(w * 0.35, h - 0.2, d * 0.65).add(new T.Vector3(...l.room.min))
   key.target.position.set(w * 0.8, 0, d * 0.4).add(new T.Vector3(...l.room.min))
   key.castShadow = true
   key.shadow.mapSize.set(1024, 1024)
-  const shadowSpan = Math.max(12, Math.max(w, d) * 0.72)
-  const shadowFar = Math.max(25, Math.hypot(w, h, d) + 10)
+  // Fit the orthographic shadow frustum to the chamber in light space instead
+  // of a symmetric ±span square around the off-centre target, so the map's
+  // texels (4096² on Ultra) land on the room rather than empty space.
+  const lightWorld = new T.Matrix4().lookAt(key.position, key.target.position, key.up).setPosition(key.position)
+  const lightView = lightWorld.clone().invert()
+  const fit = new T.Box3()
+  const roomBox = new T.Box3(new T.Vector3(...l.room.min), new T.Vector3(...l.room.max)).expandByScalar(1)
+  for (let i = 0; i < 8; i++) {
+    const corner = new T.Vector3(i & 1 ? roomBox.max.x : roomBox.min.x, i & 2 ? roomBox.max.y : roomBox.min.y,
+      i & 4 ? roomBox.max.z : roomBox.min.z)
+    fit.expandByPoint(corner.applyMatrix4(lightView))
+  }
   Object.assign(key.shadow.camera, {
-    left: -shadowSpan,
-    right: shadowSpan,
-    bottom: -shadowSpan,
-    top: shadowSpan,
+    left: fit.min.x,
+    right: fit.max.x,
+    bottom: fit.min.y,
+    top: fit.max.y,
+    // Keep the near plane just ahead of the light: the ceiling fixtures above
+    // it are shadow casters and would otherwise blanket the whole room.
     near: 0.1,
-    far: shadowFar,
+    far: -fit.min.z + 0.5,
   })
-  key.shadow.bias = -0.0004
-  key.shadow.normalBias = 0.03
+  key.shadow.camera.updateProjectionMatrix()
+  key.shadow.bias = -0.00035
+  key.shadow.normalBias = 0.022
   scene.add(key, key.target)
   const doorViews = l.doors.map((door) => {
     const frame = new T.Group()
@@ -359,7 +521,25 @@ export function buildRoom(scene: T.Scene, l: Chamber, assets: Assets) {
       frame.add(light)
       box(frame, [door.width * 0.75, 0.2, 0.04], [0, 2, -door.alcoveDepth + 0.02], lamp)
     }
-    return { door, leaves, lockLight }
+    let pocket: { sleeve: T.Group, cap: T.Group, wallX: number } | undefined
+    const side = door.kind === 'shutter' && !door.rotation && l.walls.find(w => w.id === door.id + '-side')
+    if (side) {
+      // Vault shutters (Ch06 vault, Ch09 prism-vault) park their open west leaf,
+      // and its collider, beyond the vault side wall. A clad sleeve telescopes out with
+      // the leaf so it never stands free, and never blocks the walkway while
+      // the vault is shut.
+      const wallX = side.center[0] - side.size[0] / 2, y = door.height / 2 + 0.03
+      const skin = new T.MeshStandardMaterial({ color: 0x8f9a98, roughness: 0.72, metalness: 0.05 })
+      const sleeve = new T.Group(), cap = new T.Group()
+      sleeve.position.set(wallX, y, door.center[2])
+      cap.position.set(wallX, y, door.center[2])
+      scene.add(sleeve, cap)
+      for (const face of [-1, 1]) box(sleeve, [1, door.height + 0.06, 0.05], [-0.5, 0, face * 0.125], skin)
+      box(sleeve, [1, 0.08, 0.3], [-0.5, door.height / 2 + 0.03, 0], steel)
+      box(cap, [0.06, door.height + 0.06, 0.3], [0.03, 0, 0], skin)
+      pocket = { sleeve, cap, wallX }
+    }
+    return { door, leaves, lockLight, pocket }
   })
   // Animated Aperture Antlines: dotted cyan strips that surge with directional amber pulses when powered.
   const wires = [...l.doors, ...l.fizzlers, ...(l.bridges ?? []), ...(l.funnels ?? [])].flatMap((d) =>
@@ -557,7 +737,8 @@ export function buildRoom(scene: T.Scene, l: Chamber, assets: Assets) {
     const visibility = cutawayWalls.has(root.name) ? root.name : ''
     function collect(child: T.Object3D) {
       if (!(child instanceof T.Mesh) || child instanceof T.InstancedMesh || child.children.length ||
-          !child.visible || Array.isArray(child.material) || child.material.transparent) return
+          Array.isArray(child.material) || child.material.transparent) return
+      for (let node: T.Object3D | null = child; node; node = node.parent) if (!node.visible) return
       const g = child.geometry as T.BufferGeometry
       g.computeBoundingSphere()
       center.copy(g.boundingSphere!.center).applyMatrix4(child.matrixWorld)
@@ -787,7 +968,7 @@ export function buildRoom(scene: T.Scene, l: Chamber, assets: Assets) {
       if (inverter && output)
         output.color.setHex(circuitPowered(inverter, physics.buttons) ? 0xffba38 : 0x51838a).multiplyScalar(2)
     }
-    for (const { door, leaves, lockLight } of doorViews) {
+    for (const { door, leaves, lockLight, pocket } of doorViews) {
       const open = physics.doors.get(door.id)!
       const doorChanged = open !== shadowDoors.get(door.id)
       if (doorChanged) {
@@ -796,6 +977,13 @@ export function buildRoom(scene: T.Scene, l: Chamber, assets: Assets) {
       }
       lockLight.color.setHex(open > 0.01 ? 0x73eddb : 0xffaf49).multiplyScalar(1.6)
       if (doorChanged) leaves.forEach((leaf, i) => leaf.position.copy(leafPosition(door, i, open)))
+      if (doorChanged && pocket) {
+        const west = leafPosition(door, 0, open).x - door.width / 4 - 0.09
+        const length = pocket.wallX - west
+        pocket.sleeve.visible = pocket.cap.visible = length > 0.02
+        pocket.sleeve.scale.x = Math.max(length, 0.001)
+        pocket.cap.position.x = pocket.wallX - Math.max(length, 0)
+      }
     }
     for (const {material, sheet, field, leds} of fields) {
       const dt = Math.min(.1, now - material.uniforms.time.value)
