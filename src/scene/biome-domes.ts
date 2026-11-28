@@ -1,4 +1,6 @@
 import * as T from 'three'
+import { GLTFLoader } from 'three/examples/jsm/loaders/GLTFLoader.js'
+import { MeshoptDecoder } from 'three/examples/jsm/libs/meshopt_decoder.module.js'
 import type { Chamber } from '../levels/schema'
 import { buildSpaceObservatory } from './space-dome'
 
@@ -718,10 +720,9 @@ function exteriorRingPositions(
 }
 
 /**
- * Chamber 04 (The Span) — High-Detail Sunlit Botanical Conservatory (GPU-Instanced).
- * Textured flagstone & turf grounds, terraced limestone walls, trimmed boxwood hedges,
- * sculpted boulders, garden pergola arches, exterior reflecting pool, swaying olive &
- * cherry-blossom trees, flowering beds, and drifting golden pollen (~14 draw calls total).
+ * Chamber 04 (The Span) — Blender-Sculpted & Cycles-Baked Aperture Botanical Courtyard.
+ * Loads the real Cycles-baked PBR + GI/AO lightmapped courtyard GLB (public/assets/biome-garden-ch04.glb)
+ * paired with a golden-hour sunlit sky dome overhead and drifting golden pollen motes.
  */
 export function buildGardenConservatory(scene: T.Scene, level: Chamber, shellRoot: T.Object3D): BiomeHandle {
   const [x0, y0, z0] = level.room.min
@@ -729,14 +730,13 @@ export function buildGardenConservatory(scene: T.Scene, level: Chamber, shellRoo
   const cx = (x0 + x1) * 0.5
   const cy = (y0 + y1) * 0.5
   const cz = (z0 + z1) * 0.5
-  const floorY = y0 - 0.55
   const rng = seededRandom(40421)
 
   const root = new T.Group()
   root.name = 'GardenConservatory'
   root.visible = false
 
-  // 1. Golden-Hour Botanical Sky Dome
+  // 1. Golden-Hour Botanical Sky Dome overhead (visible through the open conservatory steel trusses)
   const skyUniforms = { uTime: { value: 0 } }
   const skyMat = new T.ShaderMaterial({
     side: T.BackSide,
@@ -758,7 +758,7 @@ export function buildGardenConservatory(scene: T.Scene, level: Chamber, shellRoo
         float h = clamp(d.y, -0.3, 1.0);
         vec3 col = mix(vec3(0.98, 0.80, 0.56), vec3(0.54, 0.72, 0.85), smoothstep(0.0, 0.28, max(h, 0.0)));
         col = mix(col, vec3(0.22, 0.45, 0.72), smoothstep(0.22, 0.85, max(h, 0.0)));
-        vec3 sunDir = normalize(vec3(0.56, 0.24, 0.79));
+        vec3 sunDir = normalize(vec3(0.56, 0.36, 0.75));
         float sunDot = max(dot(d, sunDir), 0.0);
         col += vec3(1.0, 0.88, 0.62) * (pow(sunDot, 110.0) * 1.5 + pow(sunDot, 9.0) * 0.30);
         if (d.y > 0.03) {
@@ -768,11 +768,6 @@ export function buildGardenConservatory(scene: T.Scene, level: Chamber, shellRoo
           vec3 cloudLit = mix(vec3(0.98, 0.93, 0.85), vec3(1.0, 0.90, 0.72), pow(sunDot, 2.0));
           col = mix(col, mix(vec3(0.60, 0.67, 0.76), cloudLit, smoothstep(0.35, 0.75, c2)), cloud * 0.84);
         }
-        float az = atan(d.z, d.x);
-        float hillFar = 0.075 + 0.045 * sin(az * 2.3 + 0.8) + 0.022 * sin(az * 6.1 - 1.2);
-        float hillNear = 0.032 + 0.028 * sin(az * 3.7 - 0.5) + 0.014 * cos(az * 9.4 + 0.4);
-        if (d.y < hillFar) col = mix(col, mix(vec3(0.34, 0.46, 0.40), vec3(0.60, 0.60, 0.48), pow(sunDot, 2.0) * 0.55), smoothstep(hillFar, hillFar - 0.018, d.y));
-        if (d.y < hillNear) col = mix(col, mix(vec3(0.16, 0.30, 0.18), vec3(0.30, 0.42, 0.24), smoothstep(-0.18, hillNear, d.y)), smoothstep(hillNear, hillNear - 0.014, d.y));
         gl_FragColor = vec4(col, 1.0);
         #include <tonemapping_fragment>
         #include <colorspace_fragment>
@@ -784,247 +779,110 @@ export function buildGardenConservatory(scene: T.Scene, level: Chamber, shellRoo
   skyDome.renderOrder = -10
   root.add(skyDome)
 
-  // 2. Textured Lush Turf & Flagstone Pathway Ground + Exterior Reflecting Pond
-  const turfTex = makeGroundTexture(
-    '#3c5c2f',
-    ['#2f4d26', '#4a6e38', '#597c3e', '#35532a', '#637a42'],
-    ['#27421f', '#72944c', '#88a85e', '#d6e39b'],
-    true,
-    404,
-  )
-  const groundMat = new T.MeshStandardMaterial({ map: turfTex, roughness: 0.92, metalness: 0.0 })
-  const ground = buildExteriorGround(level, floorY, groundMat, 16)
-  root.add(ground.group)
-
-  // Enclosed Botanical Courtyard Walls (13.5 m tall ivy-draped limestone + arched colonnade + skylight ribs)
-  // Completely eliminates any bare/empty horizon while keeping warm golden sky overhead!
-  const wallTex = makeCourtyardWallTexture(408)
-  const wallMat = new T.MeshStandardMaterial({ map: wallTex, roughness: 0.88, metalness: 0.02 })
-  const encPad = 12.5
-  const encH = 14.5
-  const encY = floorY + encH * 0.5
-  const encW = x1 - x0 + encPad * 2
-  const encD = z1 - z0 + encPad * 2
-  const encGeos: T.BufferGeometry[] = []
-  const addWall = (w: number, h: number, x: number, z: number, ry: number) => {
-    const g = new T.PlaneGeometry(w, h)
-    encGeos.push(g)
-    const m = new T.Mesh(g, wallMat)
-    m.position.set(x, encY, z)
-    m.rotation.y = ry
-    root.add(m)
-  }
-  addWall(encW, encH, cx, z1 + encPad, Math.PI) // South courtyard wall
-  addWall(encW, encH, cx, z0 - encPad, 0)       // North courtyard wall
-  addWall(encD, encH, x1 + encPad, cz, -Math.PI / 2) // East courtyard wall
-  addWall(encD, encH, x0 - encPad, cz, Math.PI / 2)  // West courtyard wall
-
-  // Sunlit exterior garden reflecting pond outside the south-east glass
-  const pondMat = new T.MeshPhysicalMaterial({
-    color: 0x3b7a78,
-    roughness: 0.08,
-    metalness: 0.05,
-    clearcoat: 1.0,
-    reflectivity: 0.9,
-  })
-  const pondGeo = new T.PlaneGeometry(11.0, 4.4)
-  const pond = new T.Mesh(pondGeo, pondMat)
-  pond.rotation.x = -Math.PI / 2
-  pond.position.set(cx + 2.0, floorY + 0.06, z1 + 5.2)
-  root.add(pond)
-
-  // 3. Instanced Limestone Terraces, Planter Walls, Pergola Arches, Trimmed Hedges & Boulders
-  const stoneMat = new T.MeshStandardMaterial({ color: 0xa69d8e, roughness: 0.84, metalness: 0.03 })
-  const hedgeMat = new T.MeshStandardMaterial({ color: 0x2f5a2b, roughness: 0.88, metalness: 0.0 })
-  const boulderMat = new T.MeshStandardMaterial({ color: 0x7c7970, roughness: 0.92, metalness: 0.02 })
-  const boxGeo = new T.BoxGeometry(1, 1, 1)
-  const rockGeo = new T.DodecahedronGeometry(1.0, 1)
-  const dummy = new T.Object3D()
-
-  const stoneMats: T.Matrix4[] = []
-  const hedgeMats: T.Matrix4[] = []
-  const rockMats: T.Matrix4[] = []
-  const pushBox = (arr: T.Matrix4[], x: number, y: number, z: number, sx: number, sy: number, sz: number, ry = 0) => {
-    dummy.position.set(x, y, z)
-    dummy.rotation.set(0, ry, 0)
-    dummy.scale.set(sx, sy, sz)
-    dummy.updateMatrix()
-    arr.push(dummy.matrix.clone())
-  }
-
-  // Limestone planter curbs + pond rim + garden pergola colonnade outside south & east glass
-  pushBox(stoneMats, cx, floorY + 0.34, z1 + 1.5, x1 - x0 + 6.0, 0.68, 1.5)
-  pushBox(stoneMats, cx, floorY + 0.34, z0 - 1.5, x1 - x0 + 6.0, 0.68, 1.5)
-  pushBox(stoneMats, x1 + 1.5, floorY + 0.34, cz, 1.5, 0.68, z1 - z0 + 6.0)
-  pushBox(stoneMats, x0 - 1.5, floorY + 0.34, cz, 1.5, 0.68, z1 - z0 + 6.0)
-  // Pond coping rim
-  pushBox(stoneMats, cx + 2.0, floorY + 0.14, z1 + 2.9, 11.6, 0.28, 0.42)
-  pushBox(stoneMats, cx + 2.0, floorY + 0.14, z1 + 7.5, 11.6, 0.28, 0.42)
-  pushBox(stoneMats, cx - 3.6, floorY + 0.14, z1 + 5.2, 0.42, 0.28, 4.8)
-  pushBox(stoneMats, cx + 7.6, floorY + 0.14, z1 + 5.2, 0.42, 0.28, 4.8)
-  // Decorative stone pergola pillars & beams along the east garden walk
-  for (let p = 0; p < 5; p++) {
-    const pz = z0 + 1.0 + p * 2.6
-    pushBox(stoneMats, x1 + 4.4, floorY + 1.75, pz, 0.34, 3.5, 0.34)
-    pushBox(stoneMats, x1 + 7.4, floorY + 1.75, pz, 0.34, 3.5, 0.34)
-    pushBox(stoneMats, x1 + 5.9, floorY + 3.55, pz, 3.6, 0.22, 0.26)
-  }
-  pushBox(stoneMats, x1 + 4.4, floorY + 3.72, cz, 0.24, 0.24, 11.5)
-  pushBox(stoneMats, x1 + 7.4, floorY + 3.72, cz, 0.24, 0.24, 11.5)
-
-  // Trimmed architectural boxwood hedges framing the exterior beds
-  for (const hx of [x0 + 3, x0 + 9, x0 + 15, x0 + 20]) {
-    pushBox(hedgeMats, hx, floorY + 0.92, z1 + 1.65, 3.6, 0.72, 0.85)
-    if (hx > x0 + 11) pushBox(hedgeMats, hx, floorY + 0.92, z0 - 1.65, 3.6, 0.72, 0.85)
-  }
-  for (const hz of [z0 + 2.5, z0 + 6.5, z0 + 10.0]) {
-    pushBox(hedgeMats, x1 + 1.65, floorY + 0.92, hz, 0.85, 0.72, 2.8)
-    pushBox(hedgeMats, x0 - 1.65, floorY + 0.92, hz, 0.85, 0.72, 2.8)
-  }
-
-  // Limestone pilasters, cornice coping & warm courtyard garden lanterns along the enclosing walls
-  const lanternMat = new T.MeshBasicMaterial({ color: new T.Color(2.4, 1.75, 0.85) })
-  const lanternMats: T.Matrix4[] = []
-  for (let px = x0 - encPad + 3.5; px <= x1 + encPad - 3.5; px += 5.2) {
-    pushBox(stoneMats, px, encY, z1 + encPad - 0.35, 0.85, encH, 0.7)
-    pushBox(stoneMats, px, encY, z0 - encPad + 0.35, 0.85, encH, 0.7)
-    pushBox(lanternMats, px, floorY + 3.6, z1 + encPad - 0.82, 0.28, 0.48, 0.28)
-    pushBox(lanternMats, px, floorY + 3.6, z0 - encPad + 0.82, 0.28, 0.48, 0.28)
-  }
-  for (let pz = z0 - encPad + 3.5; pz <= z1 + encPad - 3.5; pz += 5.2) {
-    pushBox(stoneMats, x1 + encPad - 0.35, encY, pz, 0.7, encH, 0.85)
-    pushBox(stoneMats, x0 - encPad + 0.35, encY, pz, 0.7, encH, 0.85)
-    pushBox(lanternMats, x1 + encPad - 0.82, floorY + 3.6, pz, 0.28, 0.48, 0.28)
-    pushBox(lanternMats, x0 - encPad + 0.82, floorY + 3.6, pz, 0.28, 0.48, 0.28)
-  }
-  // Upper stone cornice + conservatory skylight beams spanning overhead across the courtyard
-  pushBox(stoneMats, cx, floorY + encH - 0.3, z1 + encPad - 0.4, encW, 0.65, 0.9)
-  pushBox(stoneMats, cx, floorY + encH - 0.3, z0 - encPad + 0.4, encW, 0.65, 0.9)
-  pushBox(stoneMats, x1 + encPad - 0.4, floorY + encH - 0.3, cz, 0.9, 0.65, encD)
-  pushBox(stoneMats, x0 - encPad + 0.4, floorY + encH - 0.3, cz, 0.9, 0.65, encD)
-
-  // Sculpted garden boulders nestled into the beds
-  const rockPts = exteriorRingPositions(level, 28, 2.2, 10.5, rng, true)
-  for (const pt of rockPts) {
-    const r = 0.45 + rng() * 0.85
-    dummy.position.set(pt.x, floorY + r * 0.32, pt.z)
-    dummy.rotation.set(rng() * 2, rng() * 6, rng() * 2)
-    dummy.scale.set(r * 1.3, r * 0.65, r * 1.1)
-    dummy.updateMatrix()
-    rockMats.push(dummy.matrix.clone())
-  }
-
-  root.add(makeInstanced(boxGeo, stoneMat, stoneMats))
-  root.add(makeInstanced(boxGeo, lanternMat, lanternMats))
-  root.add(makeInstanced(boxGeo, hedgeMat, hedgeMats))
-  root.add(makeInstanced(rockGeo, boulderMat, rockMats))
-
-  // 4. GPU-Instanced Branching Trees, Cherry Blossoms, Shrubs & Arching Ferns (only 4 draw calls!)
-  const windUniform = { value: 0 }
-  const oliveTex = makeLeafClusterTexture(['#2f5c2b', '#417335', '#588c42', '#6ea04f', '#244a22'], undefined, 41)
-  const blossomTex = makeLeafClusterTexture(['#3c6b34', '#508241', '#679950'], ['#fff3e6', '#f7c5b6', '#f9dce6'], 42)
-  const fernTex = makePalmFrondTexture('#2f642c', '#74a84a', 43)
-
-  const oliveMat = new T.MeshStandardMaterial({ map: oliveTex, alphaTest: 0.42, roughness: 0.78, side: T.DoubleSide })
-  const blossomMat = new T.MeshStandardMaterial({ map: blossomTex, alphaTest: 0.42, roughness: 0.76, side: T.DoubleSide })
-  const fernMat = new T.MeshStandardMaterial({ map: fernTex, alphaTest: 0.42, roughness: 0.76, side: T.DoubleSide })
-  addWindSway(oliveMat, windUniform, 0.09)
-  addWindSway(blossomMat, windUniform, 0.09)
-  addWindSway(fernMat, windUniform, 0.11)
-
-  const barkMat = new T.MeshStandardMaterial({ color: 0x574333, roughness: 0.94, metalness: 0.0 })
-  const trunkGeo = new T.CylinderGeometry(0.11, 0.24, 1.0, 8)
-  const cardGeo = new T.PlaneGeometry(1.6, 1.6)
-  const fernGeo = makeCurvedFrondGeometry(0.9, 1.9, 0.48)
-
-  const trunkMats: T.Matrix4[] = []
-  const oliveCards: T.Matrix4[] = []
-  const blossomCards: T.Matrix4[] = []
-  const fernMats: T.Matrix4[] = []
-
-  // Keep all trees inside the enclosed courtyard (pad 4.6..10.4 m) for lush, intimate botanical density
-  const treeCoords = exteriorRingPositions(level, 36, 4.6, 10.4, rng, true)
-  for (let i = 0; i < treeCoords.length; i++) {
-    const { x, z } = treeCoords[i]
-    // Skip right on top of the garden pond
-    if (z > z1 + 2.4 && z < z1 + 8.0 && x > cx - 4.2 && x < cx + 8.2) continue
-    const h = 4.4 + rng() * 4.8
-    const crownR = 2.0 + rng() * 1.15
-    const tr = 0.7 + h * 0.06
-    dummy.position.set(x, floorY + h * 0.5, z)
-    dummy.rotation.set(0, rng() * 6, 0)
-    dummy.scale.set(tr, h, tr)
-    dummy.updateMatrix()
-    trunkMats.push(dummy.matrix.clone())
-
-    for (let b = 0; b < 4; b++) {
-      const ang = (b / 4) * Math.PI * 2 + rng() * 0.6
-      const bLen = crownR * (0.75 + rng() * 0.35)
-      dummy.position.set(x + Math.cos(ang) * bLen * 0.32, floorY + h * 0.78 + bLen * 0.25, z + Math.sin(ang) * bLen * 0.32)
-      dummy.rotation.set(Math.sin(ang) * 0.72, 0, -Math.cos(ang) * 0.72)
-      dummy.scale.set(tr * 0.45, bLen, tr * 0.45)
-      dummy.updateMatrix()
-      trunkMats.push(dummy.matrix.clone())
+  const plantBatches: T.InstancedMesh<T.BufferGeometry, T.MeshStandardMaterial>[] = []
+  function plantCourtyard(crowns: number[]) {
+    const matrices: T.Matrix4[][] = [[], [], [], []]
+    const pose = new T.Object3D()
+    function spray(kind: number, x: number, y: number, z: number, yaw: number, tilt: number, width: number, length: number) {
+      pose.position.set(x, y, z)
+      pose.rotation.set(tilt, yaw, 0, 'YXZ')
+      pose.scale.set(width, length, length)
+      pose.updateMatrix()
+      matrices[kind].push(pose.matrix.clone())
     }
-
-    const targetCards = i % 3 === 1 ? blossomCards : oliveCards
-    for (let c = 0; c < 14; c++) {
-      const layer = c / 14
-      const ang = c * 2.39996 + rng() * 0.4
-      const rad = crownR * (0.15 + 0.62 * Math.sqrt(layer))
-      const cyOff = h * 0.76 + (0.55 - Math.abs(layer - 0.5)) * crownR * 1.15 + (rng() - 0.5) * 0.8
-      const sc = crownR * (0.75 + rng() * 0.48)
-      dummy.position.set(x + Math.cos(ang) * rad, floorY + cyOff, z + Math.sin(ang) * rad)
-      dummy.rotation.order = 'YXZ'
-      dummy.rotation.set((rng() - 0.5) * 0.75, ang + (rng() - 0.5) * 1.2, (rng() - 0.5) * 0.55)
-      dummy.scale.set(sc, sc, sc)
-      dummy.updateMatrix()
-      targetCards.push(dummy.matrix.clone())
-    }
-  }
-
-  // Lush foreground flowerbeds & fern rosettes strictly outside the glass
-  const bedCoords = exteriorRingPositions(level, 58, 1.75, 5.2, rng, true)
-  for (let i = 0; i < bedCoords.length; i++) {
-    const { x, z } = bedCoords[i]
-    if (z > z1 + 2.6 && z < z1 + 7.8 && x > cx - 4.0 && x < cx + 8.0) continue
-    if (i % 3 === 0) {
-      for (let f = 0; f < 6; f++) {
-        dummy.position.set(x, floorY + 0.42, z)
-        dummy.rotation.order = 'YXZ'
-        dummy.rotation.set(0.55 + rng() * 0.38, (f / 6) * Math.PI * 2 + rng() * 0.3, 0)
-        const sc = 0.6 + rng() * 0.45
-        dummy.scale.set(sc, sc, sc)
-        dummy.updateMatrix()
-        fernMats.push(dummy.matrix.clone())
-      }
-    } else {
-      const targetCards = i % 2 === 0 ? blossomCards : oliveCards
-      for (let c = 0; c < 4; c++) {
-        const sc = 0.75 + rng() * 0.55
-        dummy.position.set(x, floorY + 0.45 + sc * 0.55, z)
-        dummy.rotation.order = 'YXZ'
-        dummy.rotation.set((rng() - 0.5) * 0.35, (c / 4) * Math.PI + rng() * 0.4, 0)
-        dummy.scale.set(sc, sc, sc)
-        dummy.updateMatrix()
-        targetCards.push(dummy.matrix.clone())
+    for (let i = 0; i < crowns.length; i += 4) {
+      for (let k = 0; k < 7; k++) {
+        spray(crowns[i+3] && k % 3 ? 1 : 0, crowns[i], crowns[i+1], crowns[i+2],
+          k * 2.4 + rng(), 0.45 + rng() * 1.45, 1 + rng(), 1.1 + rng())
       }
     }
+    for (let side = 0; side < 4; side++) {
+      const alongX = side < 2
+      const span = alongX ? 22 : 12
+      for (let u = -1; u < span + 1; u += 0.44 + rng() * 0.38) {
+        const cross = (side % 2 ? (alongX ? 12 : 22) + 1.45 : -1.45) + (rng()-0.5)*0.62
+        const shrub = rng() < 0.35
+        for (let k = 0; k < 8; k++) {
+          spray(shrub ? 1 : 2, alongX ? u : cross, 0.09, alongX ? cross : u,
+            k*2.4+rng(), 0.18+rng()*0.95, 0.46+rng()*0.48, 0.65+rng()*0.72)
+        }
+      }
+      for (let u = -9; u < span+9; u += 0.38+rng()*0.5) {
+        const cross = side % 2 ? (alongX ? 12 : 22)+10.23 : -10.23
+        spray(3, alongX ? u : cross, 5.14, alongX ? cross : u, alongX ? 0 : Math.PI/2,
+          Math.PI, 0.9+rng(), 0.65+2.5*rng())
+      }
+    }
+    for (const x of [26.6,29.6]) {
+      for (let z = 0.5; z < 11.5; z += 0.35+rng()*0.45)
+        spray(3,x,3.5,z,Math.PI/2,Math.PI,0.7+rng(),0.55+rng()*1.8)
+    }
+    const greens = ['#31492b','#536a39','#758747','#9ba968','#637e43']
+    const maps = [makeLeafClusterTexture(greens), makeLeafClusterTexture(greens,['#ffd6cf','#efaaa9','#fff1e2'], 32),
+      makePalmFrondTexture('#345234','#a4ad64'), makeVineTexture()]
+    maps.forEach((map, i) => {
+      const mat = new T.MeshStandardMaterial({map, alphaTest:0.39, side:T.DoubleSide, roughness:0.83,
+        emissiveMap:map, emissive:0xffffff, emissiveIntensity:0.39})
+      addWindSway(mat,skyUniforms.uTime,0.038)
+      const geo = makeCurvedFrondGeometry(1,1,i===2 ? 0.84 : 0.18)
+      const batch = makeInstanced(geo,mat,matrices[i]) as T.InstancedMesh<T.BufferGeometry,T.MeshStandardMaterial>
+      plantBatches.push(batch)
+      root.add(batch)
+    })
   }
 
-  root.add(makeInstanced(trunkGeo, barkMat, trunkMats))
-  root.add(makeInstanced(cardGeo, oliveMat, oliveCards))
-  root.add(makeInstanced(cardGeo, blossomMat, blossomCards))
-  root.add(makeInstanced(fernGeo, fernMat, fernMats))
+  // 2. Load Blender-sculpted & Cycles-baked Botanical Courtyard GLB + 2048x2048 GI/AO Lightmap
+  let disposed = false
+  let bakedScene: T.Object3D | null = null
+  let lightMapTex: T.Texture | null = null
+  const base = import.meta.env.BASE_URL + 'assets/'
+  const gltfLoader = new GLTFLoader().setMeshoptDecoder(MeshoptDecoder)
+  const texLoader = new T.TextureLoader()
+  Promise.all([
+    gltfLoader.loadAsync(base + 'biome-garden-ch04.glb'),
+    texLoader.loadAsync(base + 'biome-garden-ch04-light.webp'),
+  ])
+    .then(([gltf, lm]) => {
+      if (disposed) {
+        lm.dispose()
+        return
+      }
+      lm.channel = 1
+      lm.flipY = false
+      lm.colorSpace = T.SRGBColorSpace
+      lm.anisotropy = 8
+      lightMapTex = lm
+      bakedScene = gltf.scene
+      bakedScene.traverse((node) => {
+        if (!(node instanceof T.Mesh)) return
+        node.userData.spaceGlass = true
+        const mat = node.material as T.MeshStandardMaterial
+        if (!mat) return
+        const isEmissive = mat.emissive && mat.emissiveIntensity > 0 && mat.emissive.r + mat.emissive.g + mat.emissive.b > 0.05
+        if (!isEmissive) {
+          mat.lightMap = lm
+          // Match interior Cycles lightmap calibration (2 stops HDR headroom + Lambert 1/pi)
+          mat.lightMapIntensity = 4 * Math.PI * 0.34
+          mat.envMapIntensity = 0.45
+          mat.needsUpdate = true
+        }
+      })
+      const crowns = bakedScene.getObjectByName("BotanicalCourtyard")?.userData.gardenCrowns
+      if (crowns) plantCourtyard(crowns)
+      root.add(bakedScene)
+    })
+    .catch((err) => {
+      console.error('Failed to load baked garden courtyard:', err)
+    })
 
-  // 5. Drifting Golden Pollen Motes
-  const moteCount = 240
+  // 3. Drifting Golden Pollen Motes catching the courtyard sunlight
+  const moteCount = 220
   const motePos = new Float32Array(moteCount * 3)
   const motePhase = new Float32Array(moteCount)
-  const moteCoords = exteriorRingPositions(level, moteCount, 0.9, 12.5, rng, true)
+  const moteCoords = exteriorRingPositions(level, moteCount, 1.0, 9.8, rng, true)
   for (let i = 0; i < moteCount; i++) {
     motePos[i * 3] = moteCoords[i].x
-    motePos[i * 3 + 1] = y0 + 0.5 + rng() * (y1 - y0 + 2.0)
+    motePos[i * 3 + 1] = y0 + 0.5 + rng() * (y1 - y0 + 1.5)
     motePos[i * 3 + 2] = moteCoords[i].z
     motePhase[i] = rng() * Math.PI * 2
   }
@@ -1049,12 +907,6 @@ export function buildGardenConservatory(scene: T.Scene, level: Chamber, shellRoo
   })
   root.add(new T.Points(moteGeo, moteMat))
 
-  // 6. Warm Golden-Hour Sunlight
-  const sunLight = new T.DirectionalLight(0xffe0ad, 2.3)
-  sunLight.position.set(cx + 28, cy + 16, cz + 36)
-  root.add(sunLight)
-  root.add(new T.HemisphereLight(0xa0c8ec, 0x3b5430, 1.25))
-
   const glass = createPerimeterGlass(level, shellRoot, {
     tintHex: 0xfff0d6,
     glassRgb: [0.08, 0.075, 0.055],
@@ -1074,37 +926,32 @@ export function buildGardenConservatory(scene: T.Scene, level: Chamber, shellRoo
     update(t: number) {
       skyUniforms.uTime.value = t
       moteUniforms.uTime.value = t
-      windUniform.value = t
     },
     dispose() {
+      disposed = true
       glass.dispose()
       scene.remove(root)
       skyMat.dispose()
       skyDome.geometry.dispose()
-      turfTex.dispose()
-      groundMat.dispose()
-      ground.geometries.forEach((g) => g.dispose())
-      wallTex.dispose()
-      wallMat.dispose()
-      lanternMat.dispose()
-      encGeos.forEach((g) => g.dispose())
-      pondMat.dispose()
-      pondGeo.dispose()
-      stoneMat.dispose()
-      hedgeMat.dispose()
-      boulderMat.dispose()
-      boxGeo.dispose()
-      rockGeo.dispose()
-      barkMat.dispose()
-      oliveTex.dispose()
-      blossomTex.dispose()
-      fernTex.dispose()
-      oliveMat.dispose()
-      blossomMat.dispose()
-      fernMat.dispose()
-      trunkGeo.dispose()
-      cardGeo.dispose()
-      fernGeo.dispose()
+      for (const batch of plantBatches) {
+        batch.material.map?.dispose()
+        batch.material.dispose()
+        batch.geometry.dispose()
+        batch.dispose()
+      }
+      lightMapTex?.dispose()
+      if (bakedScene) {
+        bakedScene.traverse((node) => {
+          if (node instanceof T.Mesh) {
+            node.geometry.dispose()
+            const m = node.material as T.MeshStandardMaterial
+            m.map?.dispose()
+            m.roughnessMap?.dispose()
+            m.normalMap?.dispose()
+            m.dispose()
+          }
+        })
+      }
       moteGeo.dispose()
       moteMat.dispose()
     },
