@@ -1,5 +1,6 @@
 import type { Chamber } from '../levels/schema'
 import { chambers } from '../levels/registry'
+import { legendaryEnabled, legendarySolved, legendaryTime, type LegendaryState } from './legendary'
 import { blueprint } from './blueprint'
 import {
   getActiveQualityTier,
@@ -80,6 +81,8 @@ const trackOf = (c: Chamber): TrackKey =>
 const range = (list: Chamber[]) =>
   list.length > 1 ? `${list[0].number}–${list[list.length - 1].number}` : (list[0]?.number ?? '')
 const solved = (c: Chamber) => !!sessionStorage.getItem('aperture.solved.' + c.id)
+const legendaryBadge = (id: string) =>
+  `<i class="legendary-badge" title="Legendary clear" aria-label="Legendary clear" ${legendarySolved(id) ? '' : 'hidden'}>◆</i>`
 const tick =
   '<i class="tick" aria-hidden="true"><svg viewBox="0 0 12 12"><path d="M2.5 6.3 5 8.6 9.6 3.6"/></svg></i>'
 
@@ -166,7 +169,7 @@ export function makeUI(l: Chamber) {
   const card = (c: Chamber) => {
     const g = gradeOf(c),
       std = isStandard(c)
-    return `<button type="button" data-chamber="${c.id}" data-grade="${g}" class="${solved(c) ? 'solved' : ''}" aria-label="Chamber ${c.number}: ${c.title}${std ? '' : ' — ' + gradeLabel[g]}" ${c.id === l.id ? 'aria-current="page"' : ''}><span class="card-num">${c.number}</span>${std ? '' : `<span class="card-grade">${pips(c)}<span class="card-grade-text">${gradeLabel[g]}</span></span>`}<span class="card-tag">${tagFor(c)}</span>${tick}</button>`
+    return `<button type="button" data-chamber="${c.id}" data-grade="${g}" class="${solved(c) ? 'solved' : ''}" aria-label="Chamber ${c.number}: ${c.title}${std ? '' : ' — ' + gradeLabel[g]}" ${c.id === l.id ? 'aria-current="page"' : ''}><span class="card-num">${c.number}</span>${std ? '' : `<span class="card-grade">${pips(c)}<span class="card-grade-text">${gradeLabel[g]}</span></span>`}<span class="card-tag">${tagFor(c)}</span>${legendaryBadge(c.id)}${tick}</button>`
   }
   document.querySelector('#app')!.innerHTML = `
   <header class="mast">
@@ -183,7 +186,7 @@ export function makeUI(l: Chamber) {
   <div id="viewport"></div>
   <section class="intro">
     <div class="intro-body">
-      <div class="index-head"><span class="index-label">Chamber index</span><span class="index-rule"></span><span class="index-count"><b>${loggedCount}</b> / ${total} logged</span></div>
+      <div class="index-head"><span class="index-label">Chamber index</span><span class="index-rule"></span><button type="button" id="legendary-toggle" aria-pressed="${legendaryEnabled()}" title="Legendary Mode — 100 HP health bar + tight countdown timer">Legendary Mode</button><span class="index-count"><b>${loggedCount}</b> / ${total} logged</span></div>
       <nav class="selector" aria-label="Select chamber" style="--std:${standard.length};--adv:${advanced.length};--gm:${grandmaster.length}">${tracks
         .map(
           (t) =>
@@ -211,7 +214,12 @@ export function makeUI(l: Chamber) {
     <div class="figure-foot"><i></i><span>Axonometric view</span><span class="figure-rule"></span><small>${width} × ${depth} × ${height} M</small></div>
   </div>
   <footer class="baseline"><span>Aperture Science <i>/</i> Enrichment Center</span><span class="baseline-mid">Chamber ${index} of ${chambers.length} <i>/</i> All results are logged</span>${qualityPicker()}<span>Chamber ${l.number}</span></footer>
-  <div class="hud"><div class="sight"><b></b><i></i><b></b></div><div class="hud-id" data-grade="${grade}">CHAMBER ${l.number} <span class="hud-sep">/</span><span class="hud-title">${l.title}</span>${isStandard(l) ? '' : `<span class="hud-grade">${pips(l)}${gradeLabel[grade]}</span>`}</div><div class="controls"><kbd>WASD</kbd> Move <kbd>Space</kbd> Jump <kbd>C / Ctrl</kbd> Crouch <kbd>L / R</kbd> Portals <kbd>X</kbd> Clear <kbd>E</kbd> Grab <kbd>Tab</kbd> Plan <kbd>R</kbd> Reset <kbd>B</kbd> Report <kbd>[ / ]</kbd> Rooms</div><div id="feedback" role="status"></div><div class="touch-layer"></div></div>
+  <div class="hud"><div class="damage-edge" hidden></div>
+    <aside class="legendary-hud" aria-label="Legendary run" hidden>
+      <strong>◆ Legendary</strong>
+      <div class="run-health"><span>HP</span><b></b><i></i></div>
+      <div class="run-clock"><span>Time</span><b></b><i></i></div>
+    </aside><div class="sight"><b></b><i></i><b></b></div><div class="hud-id" data-grade="${grade}">CHAMBER ${l.number} <span class="hud-sep">/</span><span class="hud-title">${l.title}</span>${isStandard(l) ? '' : `<span class="hud-grade">${pips(l)}${gradeLabel[grade]}</span>`}</div><div class="controls"><kbd>WASD</kbd> Move <kbd>Space</kbd> Jump <kbd>C / Ctrl</kbd> Crouch <kbd>L / R</kbd> Portals <kbd>X</kbd> Clear <kbd>E</kbd> Grab <kbd>Tab</kbd> Plan <kbd>R</kbd> Reset <kbd>B</kbd> Report <kbd>[ / ]</kbd> Rooms</div><div id="feedback" role="status"></div><div class="touch-layer"></div></div>
   <section class="sheet"></section>
   <div class="report-modal" id="report-modal" role="dialog" aria-modal="true" aria-label="Diagnostic bug report" hidden>
     <div class="report-card">
@@ -247,11 +255,11 @@ export function makeUI(l: Chamber) {
     <div class="dossier">
       <div class="kicker"><b></b> APERTURE LABORATORIES / COURSE ${l.number}</div>
       <h2>Course<br>complete<span>.</span></h2>
-      <p class="dossier-note">All ${chambers.length} test protocols of the Enrichment Course have been logged${tally.length > 1 ? ` — ${tally.slice(0, -1).join(', ')} and ${tally[tally.length - 1]}` : ''}. Subject performance has been rated <b>satisfactory</b>.</p>
+      <p class="legendary-result" hidden></p><p class="dossier-note">All ${chambers.length} test protocols of the Enrichment Course have been logged${tally.length > 1 ? ` — ${tally.slice(0, -1).join(', ')} and ${tally[tally.length - 1]}` : ''}. Subject performance has been rated <b>satisfactory</b>.</p>
       <ol class="ledger">${chambers
         .map(
           (c) =>
-            `<li data-dossier="${c.id}" data-grade="${gradeOf(c)}" data-track="${trackOf(c)}" class="${solved(c) ? 'solved' : ''}" ${c.id === l.id ? 'data-current' : ''}><span class="ledger-num">${c.number}</span><span class="ledger-body"><span class="ledger-title">${c.title}</span><span class="ledger-meta"><span class="ledger-tag">${tagFor(c)}</span>${isStandard(c) ? '' : `<span class="ledger-grade">${pips(c)}${gradeLabel[gradeOf(c)]}</span>`}</span></span><span class="ledger-state">${tick}</span></li>`,
+            `<li data-dossier="${c.id}" data-grade="${gradeOf(c)}" data-track="${trackOf(c)}" class="${solved(c) ? 'solved' : ''}" ${c.id === l.id ? 'data-current' : ''}><span class="ledger-num">${c.number}</span><span class="ledger-body"><span class="ledger-title">${c.title}</span><span class="ledger-meta"><span class="ledger-tag">${tagFor(c)}</span>${legendaryBadge(c.id)}${isStandard(c) ? '' : `<span class="ledger-grade">${pips(c)}${gradeLabel[gradeOf(c)]}</span>`}</span></span><span class="ledger-state">${tick}</span></li>`,
         )
         .join('')}</ol>
       <div class="complete-actions"><button class="primary" id="replay">Replay chamber <kbd>R</kbd></button><button id="first-room" class="secondary">Return to Chamber 01</button></div>
@@ -261,10 +269,27 @@ export function makeUI(l: Chamber) {
   const app = document.querySelector<HTMLElement>('#app')!,
     sheet = document.querySelector<HTMLElement>('.sheet')!
   const drawPlan = blueprint(sheet, l)
+  const legendaryToggle = app.querySelector<HTMLButtonElement>('#legendary-toggle')!
+  const panel = app.querySelector<HTMLElement>('.legendary-hud')!
+  const edge = app.querySelector<HTMLElement>('.damage-edge')!
+  const health = panel.querySelector<HTMLElement>('.run-health')!, clock = panel.querySelector<HTMLElement>('.run-clock')!
+  const hp = health.querySelector('b')!, time = clock.querySelector('b')!
+  function drawLegendary(run?: LegendaryState) {
+    panel.hidden = edge.hidden = !run
+    legendaryToggle.setAttribute('aria-pressed', String(!!run))
+    if (!run) return
+    hp.textContent = String(Math.ceil(run.hp))
+    time.textContent = legendaryTime(run.remaining)
+    health.style.setProperty('--fill', run.hp + '%')
+    clock.style.setProperty('--fill', 100 * run.remaining / run.total + '%')
+    health.dataset.alert = run.hp < 30 ? 'critical' : run.hp <= 55 ? 'warning' : ''
+    clock.dataset.alert = run.remaining < 10 ? 'critical' : run.remaining < .35 * run.total ? 'warning' : ''
+    edge.style.opacity = String(run.damageFlash)
+  }
   bindQuality(app)
   return {
     app,
-    drawPlan,
+    drawPlan, drawLegendary, legendaryToggle,
     viewport: document.querySelector<HTMLElement>('#viewport')!,
     enter: document.querySelector<HTMLButtonElement>('#enter')!,
     close: sheet.querySelector<HTMLButtonElement>('.close')!,

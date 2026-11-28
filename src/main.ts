@@ -13,6 +13,7 @@ import R from '@dimforge/rapier3d-compat'
 import './ui/style.css'
 import type { Chamber } from './levels/schema'
 import { chambers, chamberShortcut, nextChamber } from './levels/registry'
+import { LegendaryState, getLegendaryTimeLimit, legendaryEnabled, legendaryTime, recordLegendaryClear, setLegendaryEnabled } from './ui/legendary'
 import { makeUI } from './ui/interface'
 import { createTouchControls, isTouchCapable } from './ui/touch'
 import { Synth } from './audio/synth'
@@ -45,6 +46,9 @@ let touchMode = isTouchCapable()
 async function start(level: Chamber, advanceToPlay = false, loaded?: Awaited<ReturnType<typeof loadAssets>>) {
   document.title = level.title + ' · Chamber ' + level.number
   const ui = makeUI(level)
+  const newRun = () => legendaryEnabled() ? new LegendaryState(getLegendaryTimeLimit(level)) : undefined
+  let legendary = newRun()
+  ui.drawLegendary(legendary)
   ui.app.dataset.mode = 'menu'
   ui.app.dataset.touch = touchMode ? '1' : '0'
   ui.enter.disabled = true
@@ -462,6 +466,7 @@ async function start(level: Chamber, advanceToPlay = false, loaded?: Awaited<Ret
     r.shadowMap.needsUpdate = true // Cutaway walls change the shadow caster set.
     if (next === 'play' && mode !== next) gun.draw()
     if (next === 'play') resetQualitySample()
+    if (legendary && next === 'play') prev = performance.now()
     mode = next
     ui.app.dataset.mode = mode
     audio.ambience(mode === 'play', sim.held)
@@ -510,7 +515,15 @@ async function start(level: Chamber, advanceToPlay = false, loaded?: Awaited<Ret
     if (fromPlay) void enter()
     else view('menu')
   }
+  ui.legendaryToggle.onclick = () => {
+    if (transferring) return
+    setLegendaryEnabled(!legendary)
+    reset()
+  }
   function reset() {
+    ui.app.querySelector<HTMLElement>('.legendary-result')!.hidden = true
+    legendary = newRun()
+    ui.drawLegendary(legendary)
     r.shadowMap.needsUpdate = true
     staticViewDirty = true
     sim.world.free()
@@ -537,7 +550,7 @@ async function start(level: Chamber, advanceToPlay = false, loaded?: Awaited<Ret
   }
   const next = nextChamber(level)
   let transferring = false
-  async function switchRoom(destination: Chamber | undefined, push = true) {
+  async function switchRoom(destination: Chamber | undefined, push = true, result?: string) {
     if (!destination || destination === level || transferring) return
     transferring = true
     const fromURL = location.href
@@ -546,7 +559,7 @@ async function start(level: Chamber, advanceToPlay = false, loaded?: Awaited<Ret
     banner.className = 'transit'
     banner.setAttribute('role', 'status')
     const heading = document.createElement('small')
-    heading.textContent = 'APERTURE  /  CHAMBERLOCK TRANSIT'
+    heading.textContent = result ?? 'APERTURE  /  CHAMBERLOCK TRANSIT'
     const route = document.createElement('strong')
     route.textContent =
       'CHAMBER ' + level.number + ' → ' + destination.number + ' · ' + destination.title.toUpperCase()
@@ -1106,6 +1119,9 @@ async function start(level: Chamber, advanceToPlay = false, loaded?: Awaited<Ret
     options,
   )
   window.addEventListener('popstate', () => void switchRoom(selectedLevel(), false), options)
+  document.addEventListener('visibilitychange', () => {
+    if (legendary && !document.hidden) prev = performance.now()
+  }, options)
   window.addEventListener('pagehide', dispose, options)
   function dispose() {
     if (listeners.signal.aborted) return
@@ -1158,6 +1174,10 @@ async function start(level: Chamber, advanceToPlay = false, loaded?: Awaited<Ret
       recordTrailSample(now)
       sampleQualityFrame(elapsed)
       acc += dt
+      if (legendary?.step(0, { mode }, Math.max(0, elapsed / 1000)) === 'timeout') {
+        reset()
+        feedback('TIME EXPIRED — LEGENDARY RUN RESET')
+      }
       while (acc >= STEP) {
         let f = Number(keys.has('KeyW')) - Number(keys.has('KeyS')) + touch.state.forward
         let s = Number(keys.has('KeyD')) - Number(keys.has('KeyA')) + touch.state.strafe
@@ -1181,6 +1201,14 @@ async function start(level: Chamber, advanceToPlay = false, loaded?: Awaited<Ret
           })
         jump = false
         acc -= STEP
+        if (legendary?.step(STEP, {
+          mode, laserBurn: sim.laserBurn, playerFizzled: sim.playerFizzled, playerReset: sim.playerReset,
+          landingSpeed: sim.landingSpeed, cushionedLanding: sim.cushionedLanding,
+        }, 0)) {
+          reset()
+          feedback('CRITICAL DAMAGE — LEGENDARY RUN RESET')
+          break
+        }
         if (sim.laserFatality) {
           reset()
           feedback('THERMAL BEAM FATALITY — CHAMBER RESET')
@@ -1294,7 +1322,16 @@ async function start(level: Chamber, advanceToPlay = false, loaded?: Awaited<Ret
         }
         if (sim.complete) {
           sessionStorage.setItem('aperture.solved.' + level.id, '1')
-          if (next) void switchRoom(next)
+          let result: string | undefined
+          if (legendary) {
+            recordLegendaryClear(level.id)
+            result = `LEGENDARY CLEAR · ${legendaryTime(legendary.remaining)} LEFT · ${Math.ceil(legendary.hp)} HP`
+            const summary = ui.app.querySelector<HTMLElement>('.legendary-result')!
+            summary.textContent = result
+            summary.hidden = false
+            ui.app.querySelectorAll<HTMLElement>('[aria-current] .legendary-badge, [data-current] .legendary-badge').forEach(b => b.hidden = false)
+          }
+          if (next) void switchRoom(next, true, result)
           else {
             ui.app.querySelector('[aria-current]')?.classList.add('solved')
             audio.play('complete')
@@ -1305,6 +1342,7 @@ async function start(level: Chamber, advanceToPlay = false, loaded?: Awaited<Ret
           break
         }
       }
+      if (legendary) ui.drawLegendary(legendary)
       if (sim.laserBurn > 0) {
         if (msg.textContent !== 'THERMAL BEAM HAZARD') msg.textContent = 'THERMAL BEAM HAZARD'
         if (now >= nextBurnAudio) {

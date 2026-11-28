@@ -205,6 +205,8 @@ export class ChamberPhysics {
   private launchInput = new Vector3()
   private steering = false
   alignedLaunch = false
+  playerFizzled = false
+  cushionedLanding = false
   playerReset = false
   private leaves = new Map<string, R.RigidBody[]>()
   private walls = new Map<number, string>()
@@ -981,6 +983,7 @@ export class ChamberPhysics {
     this.funnels.trace(this.gates, this.doorsDirty)
     this.doorsDirty = false
     this.alignedLaunch = false
+    this.playerFizzled = false
     this.playerReset = false
     for (const cube of this.cubes) {
       cube.dropAge += STEP
@@ -1018,6 +1021,7 @@ export class ChamberPhysics {
       0, 0.185, true, R.QueryFilterFlags.EXCLUDE_SENSORS, groups(PLAYER, playerMask), this.capsule,
     )
     const onFloor = !!hit && hit.normal1.y > 0.65 && velocity.dot(hit.normal1) <= 0.12
+    this.cushionedLanding = this.flight || this.funnelExit > 0
     this.landingSpeed = onFloor && !this.grounded ? this.fallSpeed : 0
     this.fallSpeed = onFloor ? 0 : Math.max(this.fallSpeed, -velocity.y)
     this.coyoteTime = onFloor ? 0.09 : Math.max(0, this.coyoteTime - STEP)
@@ -1075,6 +1079,7 @@ export class ChamberPhysics {
     }
     this.funnelExit = Math.max(0, this.funnelExit - STEP)
     const tube = this.funnelExit === 0 && this.funnels.at(p)
+    if (tube) this.cushionedLanding = true
     if (tube && !input.jump) {
       vec(this.player.linvel(), velocity)
       this.funnels.transport(this.player, p, velocity, tube, STEP, input.move)
@@ -1116,6 +1121,7 @@ export class ChamberPhysics {
           if (this.heldAcross) this.release()
           this.gates = { blue: null, red: null }
           this.syncHosts()
+          this.playerFizzled = true
           this.fizzles.push(vec(f.translation()))
         }
         this.occupied.add(f.handle)
