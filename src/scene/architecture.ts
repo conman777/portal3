@@ -196,7 +196,8 @@ export function fittings(scene: T.Scene, l: Chamber, camera: T.Group) {
   if (door.rotation) frame.quaternion.fromArray(door.rotation)
   const side = ['chamber02', 'chamber04', 'chamber10'].includes(l.id) ? 1 : -1
   frame.translateX(side * (door.width / 2 + 1.12))
-  frame.translateY(2.12)
+  // Blind Carbon has a live optical receiver on the same jamb.
+  frame.translateY(l.id === 'chamber27' ? 3.05 : 2.12)
   scene.add(frame)
   const bezel = new T.Mesh(new RoundedBoxGeometry(1.16, 1.71, 0.098, 2, 0.034), metal(0x515d5c, .32, .72))
   bezel.position.z = 0.048
