@@ -31,7 +31,7 @@ export const chamber22: Chamber = {
     slab('south-vault-view', 15.9, 16.1, 1, 12, 9.5, 15),
     slab('return-parapet', 15.9, 16.1, 1, 7.6, 15, 18),
     { ...slab('sight-window', 16.22, 16.35, 5.83, 7.05, 6, 8), passesPortalShots: true },
-    transversePane('inlet-baffle', 0, 5, 5.75, 12, 3.8, 4),
+    transversePane('inlet-baffle', 0, 6, 5.75, 12, 3.8, 4),
     transversePane('tray-view', 5, 14, 7, 8.08, 3.8, 4),
   ],
   panels: [

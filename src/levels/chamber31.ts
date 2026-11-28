@@ -24,7 +24,7 @@ export const chamber31: Chamber = {
     slab('receiving-gallery', 26, 32, 4.6, 5, 5, 10),
     slab('scope-sill', 16, 24, 5.62, 5.8, 6, 8),
     slab('relay-plinth', 27.5, 28.5, 5, 5.68, 6.5, 7.5),
-    slab('beam-stop', 25.8, 26.2, 5, 5.82, 5, 9),
+    slab('beam-stop', 25.8, 26.2, 5, 5.95, 5, 9),
     slab('catch-stop', 23.8, 24.2, 1, 3, 0, 3.5),
     slab('feed-plinth', 3, 5, 1, 1.12, 14, 16),
   ],
