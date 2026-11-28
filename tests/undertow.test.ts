@@ -252,3 +252,11 @@ it('toggles polarity on successive presses from across the pedestal even with a 
     expect(sim.held).toBe(false)
   }
 })
+
+it('can aim at both funnel panels from the receiving alcove', () => {
+  sim.player.setTranslation(v(13, 8.4, 1.5), true)
+  controls(sim).wait(0.2)
+  shot('red', 'P_ALCOVE_FEED', -0.35)
+  shot('blue', 'P_FUNNEL_SRC', 0.35)
+  expect(sim.funnels.segments[1].end.z).toBeCloseTo(4.7)
+})

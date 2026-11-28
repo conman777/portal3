@@ -15,8 +15,7 @@ export const chamber11: Chamber = {
   walls: [
     ...shell.walls,
     slab('west-floor', 0, 7, 0, 2.5, 0, 16),
-    slab('receiving-floor', 11.7, 14.6, 7.05, 7.5, 0, 5.5),
-    slab('catch-baffle', 11.8, 14.2, 7.5, 9.8, 4.7, 4.95),
+    slab('receiving-floor', 11.2, 14.9, 7.05, 7.5, 0, 5.5),
     slab('east-floor', 18, 26, 9, 9.5, 0, 16),
     slab('landing-floor', 7.45, 18, 9, 9.5, 5.4, 8.6),
     slab('projector-pier', 0, 0.32, 0, 5.15, 7.6, 10.2),
@@ -27,7 +26,7 @@ export const chamber11: Chamber = {
     panel('P_EAST_PULL', 'ceiling', [6, 16, 7], [0, -1, 0], [1, 0, 0], [0, 0, 1]),
   ],
   hazards: [{ min: [7, 0, 0], max: [26, 0.45, 16] }],
-  glass: [],
+  glass: [{ id: 'catch-backstop', center: [13.05, 8.65, 4.76], size: [0.12, 2.3, 3.7], rotation: [0, Math.SQRT1_2, 0, Math.SQRT1_2], passesPortalShots: true }],
   funnels: [
     {
       id: 'undertow',
@@ -65,8 +64,9 @@ export const chamber11: Chamber = {
           buttonId: 'B_LOCK',
           points: [
             [13, 7.54, 3.55],
-            [13, 7.54, 0.06],
-            [13, 9.55, 0.06],
+            [14.35, 7.54, 3.55],
+            [14.35, 7.54, 0.06],
+            [14.35, 9.55, 0.06],
             [25.92, 9.55, 0.06],
             [25.92, 9.55, 10],
           ],
