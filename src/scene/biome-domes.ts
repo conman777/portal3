@@ -28,6 +28,62 @@ function seededRandom(seed: number) {
   }
 }
 
+/** Paint a rich 512x512 lush garden turf + mossy stone ground texture. */
+function makeGroundTexture(
+  baseHex: string,
+  patches: string[],
+  specks: string[],
+  stoneGrid: boolean,
+  seed = 101,
+): T.CanvasTexture {
+  const rng = seededRandom(seed)
+  const cv = document.createElement('canvas')
+  cv.width = cv.height = 512
+  const c = cv.getContext('2d')!
+  c.fillStyle = baseHex
+  c.fillRect(0, 0, 512, 512)
+
+  // Soft organic turf/moss/loam patches
+  for (let i = 0; i < 240; i++) {
+    const x = rng() * 512
+    const y = rng() * 512
+    const r = 14 + rng() * 48
+    c.fillStyle = patches[Math.floor(rng() * patches.length)]
+    c.beginPath()
+    c.ellipse(x, y, r, r * (0.55 + rng() * 0.55), rng() * Math.PI, 0, Math.PI * 2)
+    c.fill()
+  }
+
+  // Fine grass blades / fern litter / clover specks
+  for (let i = 0; i < 1600; i++) {
+    const x = rng() * 512
+    const y = rng() * 512
+    c.fillStyle = specks[Math.floor(rng() * specks.length)]
+    c.fillRect(x, y, 2 + rng() * 4, 2 + rng() * 6)
+  }
+
+  // Optional weathered garden flagstone stepping path motif
+  if (stoneGrid) {
+    c.fillStyle = 'rgba(182, 174, 158, 0.42)'
+    for (let gx = 0; gx < 4; gx++) {
+      for (let gy = 0; gy < 4; gy++) {
+        if ((gx + gy) % 2 !== 0) continue
+        const sx = gx * 128 + 18 + (rng() - 0.5) * 14
+        const sy = gy * 128 + 18 + (rng() - 0.5) * 14
+        c.beginPath()
+        c.roundRect(sx, sy, 84, 84, 14)
+        c.fill()
+      }
+    }
+  }
+
+  const tex = new T.CanvasTexture(cv)
+  tex.wrapS = tex.wrapT = T.RepeatWrapping
+  tex.repeat.set(16, 16)
+  tex.colorSpace = T.SRGBColorSpace
+  return tex
+}
+
 /** Paint a crisp 512x512 alpha-cutout leafy branch spray (individual leaves, veins, twig). */
 function makeLeafClusterTexture(
   palette: string[],
@@ -40,7 +96,6 @@ function makeLeafClusterTexture(
   const c = cv.getContext('2d')!
   c.clearRect(0, 0, 512, 512)
 
-  // Subtle branching woody twigs from bottom-center
   c.strokeStyle = '#473628'
   c.lineCap = 'round'
   for (let b = 0; b < 5; b++) {
@@ -49,16 +104,16 @@ function makeLeafClusterTexture(
     c.lineWidth = 4 + rng() * 3
     c.beginPath()
     c.moveTo(256, 470)
-    const cx = 256 + Math.cos(ang) * len * 0.55 + (rng() - 0.5) * 40
-    const cy = 470 + Math.sin(ang) * len * 0.55
-    const ex = 256 + Math.cos(ang) * len
-    const ey = 470 + Math.sin(ang) * len
-    c.quadraticCurveTo(cx, cy, ex, ey)
+    c.quadraticCurveTo(
+      256 + Math.cos(ang) * len * 0.55 + (rng() - 0.5) * 40,
+      470 + Math.sin(ang) * len * 0.55,
+      256 + Math.cos(ang) * len,
+      470 + Math.sin(ang) * len,
+    )
     c.stroke()
   }
 
-  // Dense organic spray of 140 individual pointed leaves with sunlit highlights
-  for (let i = 0; i < 145; i++) {
+  for (let i = 0; i < 155; i++) {
     const r = Math.pow(rng(), 0.62) * 195
     const a = rng() * Math.PI * 2
     const lx = 256 + Math.cos(a) * r * 1.04
@@ -76,7 +131,6 @@ function makeLeafClusterTexture(
     c.quadraticCurveTo(len * 0.45, -wid, len, 0)
     c.quadraticCurveTo(len * 0.45, wid, 0, 0)
     c.fill()
-    // Subtle sunlit midrib vein
     c.strokeStyle = 'rgba(235, 250, 200, 0.22)'
     c.lineWidth = 1.2
     c.beginPath()
@@ -86,9 +140,8 @@ function makeLeafClusterTexture(
     c.restore()
   }
 
-  // Optional delicate botanical blossoms scattered through the foliage
   if (blossomColors && blossomColors.length) {
-    for (let i = 0; i < 26; i++) {
+    for (let i = 0; i < 28; i++) {
       const r = Math.pow(rng(), 0.7) * 165
       const a = rng() * Math.PI * 2
       const bx = 256 + Math.cos(a) * r
@@ -124,7 +177,6 @@ function makePalmFrondTexture(baseHex: string, tipHex: string, seed = 77): T.Can
   const c = cv.getContext('2d')!
   c.clearRect(0, 0, 512, 512)
 
-  // Central rachis stem running vertically from bottom to top
   const stemGrad = c.createLinearGradient(256, 500, 256, 20)
   stemGrad.addColorStop(0, '#2a4a24')
   stemGrad.addColorStop(1, '#5d8a3c')
@@ -136,10 +188,9 @@ function makePalmFrondTexture(baseHex: string, tipHex: string, seed = 77): T.Can
   c.quadraticCurveTo(260, 260, 256, 22)
   c.stroke()
 
-  // 22 pairs of long tapering leaflets sweeping outward
   const pairs = 22
   for (let i = 0; i < pairs; i++) {
-    const t = i / (pairs - 1) // 0 = base, 1 = tip
+    const t = i / (pairs - 1)
     const y = 472 - t * 432
     const env = Math.sin(Math.pow(t, 0.72) * Math.PI)
     const leafLen = 45 + env * 188
@@ -177,7 +228,6 @@ function makeVineTexture(seed = 99): T.CanvasTexture {
   const c = cv.getContext('2d')!
   c.clearRect(0, 0, 256, 512)
 
-  // Two intertwined slender stems
   for (let s = 0; s < 2; s++) {
     c.strokeStyle = s === 0 ? '#244522' : '#31592b'
     c.lineWidth = s === 0 ? 5 : 3.5
@@ -191,8 +241,8 @@ function makeVineTexture(seed = 99): T.CanvasTexture {
   }
 
   const greens = ['#1f4d25', '#2a622e', '#387836', '#4a8e3d', '#183d1e']
-  for (let i = 0; i < 42; i++) {
-    const y = 16 + (i / 41) * 476
+  for (let i = 0; i < 44; i++) {
+    const y = 16 + (i / 43) * 476
     const side = i % 2 === 0 ? -1 : 1
     const x = 128 + Math.sin(y * 0.022) * 14 + side * (6 + rng() * 14)
     const len = 28 + rng() * 32
@@ -220,7 +270,7 @@ function makeVineTexture(seed = 99): T.CanvasTexture {
   return tex
 }
 
-/** Build a curved 3D palm frond plane so tropical fronds arch naturally instead of looking flat. */
+/** Build a curved 3D palm frond plane so tropical fronds arch naturally. */
 function makeCurvedFrondGeometry(width: number, length: number, droop: number): T.PlaneGeometry {
   const geo = new T.PlaneGeometry(width, length, 2, 7)
   geo.translate(0, length * 0.5, 0)
@@ -234,10 +284,65 @@ function makeCurvedFrondGeometry(width: number, length: number, droop: number): 
   return geo
 }
 
+/** Build a gently curved, ringed palm trunk geometry grounded at y=0 and rising to y=1. */
+function makeCurvedPalmTrunkGeometry(bendX = 0.22): T.CylinderGeometry {
+  const geo = new T.CylinderGeometry(0.11, 0.24, 1.0, 8, 10)
+  geo.translate(0, 0.5, 0)
+  const pos = geo.attributes.position
+  for (let i = 0; i < pos.count; i++) {
+    const y = pos.getY(i)
+    const ring = 1.0 + 0.06 * Math.sin(y * Math.PI * 18.0)
+    pos.setX(i, pos.getX(i) * ring + bendX * y * y)
+    pos.setZ(i, pos.getZ(i) * ring)
+  }
+  geo.computeVertexNormals()
+  return geo
+}
+
+/** Inject lightweight GPU vertex wind sway into any foliage material (zero CPU per-frame loop!). */
+function addWindSway(mat: T.MeshStandardMaterial, windUniform: { value: number }, amp = 0.08) {
+  mat.onBeforeCompile = (shader) => {
+    shader.uniforms.uWindTime = windUniform
+    shader.vertexShader = shader.vertexShader
+      .replace('#include <common>', '#include <common>\nuniform float uWindTime;')
+      .replace(
+        '#include <begin_vertex>',
+        `#include <begin_vertex>
+        vec4 wInst = modelMatrix * vec4(transformed, 1.0);
+        #ifdef USE_INSTANCING
+          wInst = modelMatrix * instanceMatrix * vec4(transformed, 1.0);
+        #endif
+        float wPh = wInst.x * 0.45 + wInst.z * 0.37;
+        float wAmt = ${amp.toFixed(4)} * smoothstep(0.0, 1.0, uv.y);
+        transformed.x += sin(uWindTime * 1.15 + wPh) * wAmt;
+        transformed.z += cos(uWindTime * 0.88 + wPh * 1.3) * wAmt * 0.7;`,
+      )
+  }
+}
+
+/** Build an InstancedMesh from an array of 4x4 transform matrices (1 draw call!). */
+function makeInstanced(
+  geo: T.BufferGeometry,
+  mat: T.Material,
+  matrices: T.Matrix4[],
+  colors?: T.Color[],
+): T.InstancedMesh {
+  const mesh = new T.InstancedMesh(geo, mat, Math.max(1, matrices.length))
+  for (let i = 0; i < matrices.length; i++) {
+    mesh.setMatrixAt(i, matrices[i])
+    if (colors && colors[i]) mesh.setColorAt(i, colors[i])
+  }
+  mesh.instanceMatrix.needsUpdate = true
+  if (mesh.instanceColor) mesh.instanceColor.needsUpdate = true
+  mesh.frustumCulled = false
+  return mesh
+}
+
 /**
- * Converts a chamber's outer Basalt / Shadow-joint perimeter walls into crystal-clear
- * architectural dome glass with structural mullions while keeping floors, piers, ceiling,
- * observation room, and white Porcelain portalable panels 100% solid and readable.
+ * Converts a chamber's outer Basalt / Shadow-joint perimeter walls into single-sided
+ * crystal-clear architectural dome glass with crisp single-layer mullions, while hiding
+ * floating vents/trim strips on outer glass walls (R-010) and keeping all portalable
+ * panels, floors, ceilings, and observation rooms 100% solid.
  */
 function createPerimeterGlass(level: Chamber, shellRoot: T.Object3D, style: GlassStyle) {
   const [x0, y0, z0] = level.room.min
@@ -250,6 +355,7 @@ function createPerimeterGlass(level: Chamber, shellRoot: T.Object3D, style: Glas
     uRoomMax: { value: new T.Vector3(x1, y1, z1) },
   }
 
+  // FrontSide eliminates double-layered mullions on 0.24 m thick wall slabs (R-011) and halves fill cost
   const glassMat = new T.MeshPhysicalMaterial({
     color: style.tintHex,
     roughness: 0.05,
@@ -261,7 +367,7 @@ function createPerimeterGlass(level: Chamber, shellRoot: T.Object3D, style: Glas
     transparent: true,
     opacity: style.baseAlpha,
     depthWrite: false,
-    side: T.DoubleSide,
+    side: T.FrontSide,
   })
   glassMat.onBeforeCompile = (shader) => {
     Object.assign(shader.uniforms, outerBounds)
@@ -296,13 +402,13 @@ function createPerimeterGlass(level: Chamber, shellRoot: T.Object3D, style: Glas
           float om = clamp(1.0 - abs(dot(normal, gV)), 0.0, 1.0);
           float gFres = om * om * om;
           vec2 gTile = abs(fract(vec2(vGlassW.x + vGlassW.z, vGlassW.y) / ${style.mullionPitch.toFixed(2)}) - 0.5);
-          float mullion = smoothstep(0.478, 0.493, max(gTile.x, gTile.y));
-          float bevel = smoothstep(0.490, 0.498, max(gTile.x, gTile.y));
+          float mullion = smoothstep(0.480, 0.494, max(gTile.x, gTile.y));
+          float bevel = smoothstep(0.491, 0.498, max(gTile.x, gTile.y));
           float mistEdge = ${humidity.toFixed(3)} * smoothstep(uRoomMin.y + 2.8, uRoomMin.y + 0.2, vGlassW.y);
           vec3 glassCol = vec3(${style.glassRgb.join(', ')}) + vec3(${style.fresnelRgb.join(', ')}) * (gFres + mistEdge * 0.7);
           outgoingLight = mix(glassCol, vec3(${style.mullionRgb.join(', ')}), mullion * 0.94);
           outgoingLight += vec3(${style.bevelRgb.join(', ')}) * bevel * 0.42;
-          diffuseColor.a = clamp(${style.baseAlpha.toFixed(3)} + 0.36 * gFres + mistEdge * 0.24 + 0.86 * mullion, 0.0, 0.96);
+          diffuseColor.a = clamp(${style.baseAlpha.toFixed(3)} + 0.34 * gFres + mistEdge * 0.22 + 0.86 * mullion, 0.0, 0.96);
         } else {
           outgoingLight = vec3(0.06, 0.072, 0.08) + outgoingLight * 0.28;
           diffuseColor.a = 1.0;
@@ -341,16 +447,66 @@ function createPerimeterGlass(level: Chamber, shellRoot: T.Object3D, style: Glas
       )
   }
 
+  // Keep-out boxes around portalable panels and exit/entry doors so functional frames stay intact
+  const keepOuts: T.Box3[] = []
+  for (const p of level.panels) {
+    const c = new T.Vector3(...p.origin)
+    const r = Math.max(p.halfWidth, p.halfHeight) + 0.45
+    keepOuts.push(new T.Box3(new T.Vector3(c.x - r, c.y - r, c.z - r), new T.Vector3(c.x + r, c.y + r, c.z + r)))
+  }
+  for (const d of level.doors ?? []) {
+    const ec = new T.Vector3(...d.center)
+    keepOuts.push(new T.Box3(ec.clone().addScalar(-2.2), ec.clone().addScalar(2.2)))
+  }
+  const inKeepOut = (pt: T.Vector3) => keepOuts.some((b) => b.containsPoint(pt))
+  const onOuterGlassWall = (pt: T.Vector3) => {
+    if (pt.y <= y0 + 0.2 || pt.y >= y1 - 0.2) return false
+    return (
+      pt.z > z1 - 0.35 ||
+      pt.x > x1 - 0.35 ||
+      pt.x < x0 + 0.35 ||
+      (pt.z < z0 + 0.35 && pt.x > northCut)
+    )
+  }
+
   const swapped: { mesh: T.Mesh; original: T.Material; isBacking: boolean }[] = []
+  const hiddenInstances: { mesh: T.InstancedMesh; index: number; orig: T.Matrix4 }[] = []
+  const zeroMat = new T.Matrix4().makeScale(0, 0, 0)
+  const tmpMat = new T.Matrix4()
+  const tmpPos = new T.Vector3()
+  const tmpWorld = new T.Matrix4()
+
+  shellRoot.updateMatrixWorld(true)
   shellRoot.traverse((node) => {
+    // Hide floating wall vents / perimeter hardware instances sitting on outer glass walls (R-010)
+    if (node instanceof T.InstancedMesh) {
+      for (let i = 0; i < node.count; i++) {
+        node.getMatrixAt(i, tmpMat)
+        tmpWorld.multiplyMatrices(node.matrixWorld, tmpMat)
+        tmpPos.setFromMatrixPosition(tmpWorld)
+        if (onOuterGlassWall(tmpPos) && !inKeepOut(tmpPos)) {
+          hiddenInstances.push({ mesh: node, index: i, orig: tmpMat.clone() })
+        }
+      }
+      return
+    }
     if (!(node instanceof T.Mesh)) return
     const mat = node.material
     if (!(mat instanceof T.MeshStandardMaterial)) return
     const isBasalt = mat.name.startsWith('Basalt')
     const isBacking = mat.name.startsWith('Shadow')
-    if (!isBasalt && !isBacking) return
+    const isTrimOnWall =
+      !isBasalt &&
+      !isBacking &&
+      !mat.name.startsWith('Porcelain') &&
+      !mat.name.startsWith('Terrazzo') &&
+      !mat.name.startsWith('Safety') &&
+      !mat.transparent &&
+      mat.emissiveIntensity === 0 &&
+      (mat.name.includes('Trim') || mat.name.includes('Band') || mat.name.includes('Louver') || mat.name.includes('Vent'))
+    if (!isBasalt && !isBacking && !isTrimOnWall) return
     node.userData.spaceGlass = true
-    swapped.push({ mesh: node, original: mat, isBacking })
+    swapped.push({ mesh: node, original: mat, isBacking: isBacking || isTrimOnWall })
   })
 
   return {
@@ -358,13 +514,59 @@ function createPerimeterGlass(level: Chamber, shellRoot: T.Object3D, style: Glas
       for (const item of swapped) {
         item.mesh.material = playing ? (item.isBacking ? backingCutMat : glassMat) : item.original
       }
+      const touched = new Set<T.InstancedMesh>()
+      for (const h of hiddenInstances) {
+        h.mesh.setMatrixAt(h.index, playing ? zeroMat : h.orig)
+        touched.add(h.mesh)
+      }
+      for (const m of touched) m.instanceMatrix.needsUpdate = true
     },
     dispose() {
       for (const item of swapped) item.mesh.material = item.original
+      for (const h of hiddenInstances) {
+        h.mesh.setMatrixAt(h.index, h.orig)
+        h.mesh.instanceMatrix.needsUpdate = true
+      }
       glassMat.dispose()
       backingCutMat.dispose()
     },
   }
+}
+
+/** Build 4 exterior ground planes strictly OUTSIDE [x0,x1] x [z0,z1] so terrain never slices through interior water pits. */
+function buildExteriorGround(
+  level: Chamber,
+  floorY: number,
+  mat: T.Material,
+  pad = 44,
+): { group: T.Group; geometries: T.BufferGeometry[] } {
+  const [x0, , z0] = level.room.min
+  const [x1, , z1] = level.room.max
+  const cx = (x0 + x1) * 0.5
+  const cz = (z0 + z1) * 0.5
+  const spanX = x1 - x0
+  const spanZ = z1 - z0
+  const group = new T.Group()
+  const geometries: T.BufferGeometry[] = []
+  const addStrip = (w: number, d: number, x: number, z: number) => {
+    const geo = new T.PlaneGeometry(w, d)
+    // Scale UVs in world meters so tiled turf/moss textures have uniform density across all 4 strips
+    const uv = geo.attributes.uv
+    for (let i = 0; i < uv.count; i++) {
+      uv.setXY(i, uv.getX(i) * (w / 64), uv.getY(i) * (d / 64))
+    }
+    geometries.push(geo)
+    const mesh = new T.Mesh(geo, mat)
+    mesh.rotation.x = -Math.PI / 2
+    mesh.position.set(x, floorY, z)
+    group.add(mesh)
+  }
+  const fullW = spanX + pad * 2
+  addStrip(fullW, pad, cx, z1 + pad * 0.5) // South
+  addStrip(fullW, pad, cx, z0 - pad * 0.5) // North
+  addStrip(pad, spanZ, x1 + pad * 0.5, cz) // East
+  addStrip(pad, spanZ, x0 - pad * 0.5, cz) // West
+  return { group, geometries }
 }
 
 /** Generate strictly-cleared exterior world positions outside the room's perimeter walls. */
@@ -411,60 +613,11 @@ function exteriorRingPositions(
   return pts
 }
 
-/** Build a realistic branching tree crowned with layered alpha-cutout leafy branch cards. */
-function createLeafyTree(
-  height: number,
-  crownRadius: number,
-  trunkGeo: T.BufferGeometry,
-  cardGeo: T.BufferGeometry,
-  barkMat: T.Material,
-  leafMat: T.Material,
-  rng: () => number,
-  cardCount = 14,
-) {
-  const tree = new T.Group()
-  const trunkR = 0.7 + height * 0.06
-  const trunk = new T.Mesh(trunkGeo, barkMat)
-  trunk.scale.set(trunkR, height, trunkR)
-  trunk.position.y = height * 0.5
-  tree.add(trunk)
-
-  // 3–4 angled upper branches supporting the leafy canopy
-  const branchCount = 4
-  for (let b = 0; b < branchCount; b++) {
-    const ang = (b / branchCount) * Math.PI * 2 + rng() * 0.6
-    const bLen = crownRadius * (0.75 + rng() * 0.4)
-    const branch = new T.Mesh(trunkGeo, barkMat)
-    branch.scale.set(trunkR * 0.45, bLen, trunkR * 0.45)
-    branch.position.set(Math.cos(ang) * bLen * 0.32, height * 0.78 + bLen * 0.25, Math.sin(ang) * bLen * 0.32)
-    branch.rotation.z = -Math.cos(ang) * 0.72
-    branch.rotation.x = Math.sin(ang) * 0.72
-    tree.add(branch)
-  }
-
-  // Layered crossed painted leaf-spray cards -> airy, sunlit botanical silhouettes
-  for (let c = 0; c < cardCount; c++) {
-    const card = new T.Mesh(cardGeo, leafMat)
-    const layer = c / cardCount
-    const ang = c * 2.39996 + rng() * 0.4
-    const rad = crownRadius * (0.15 + 0.62 * Math.sqrt(layer))
-    const cy = height * 0.76 + (0.55 - Math.abs(layer - 0.5)) * crownRadius * 1.15 + (rng() - 0.5) * 0.8
-    const sc = crownRadius * (0.75 + rng() * 0.5)
-    card.scale.set(sc, sc, sc)
-    card.position.set(Math.cos(ang) * rad, cy, Math.sin(ang) * rad)
-    card.rotation.order = 'YXZ'
-    card.rotation.y = ang + (rng() - 0.5) * 1.2
-    card.rotation.x = (rng() - 0.5) * 0.75
-    card.rotation.z = (rng() - 0.5) * 0.55
-    tree.add(card)
-  }
-  return tree
-}
-
 /**
- * Chamber 04 (The Span) — Sunlit Botanical Conservatory & Golden-Hour Garden.
- * Clear bronze-mullioned conservatory glass looking out onto terraced stone flowerbeds,
- * lacy painted olive/blossom trees, sunlit cumulus clouds, and drifting golden pollen.
+ * Chamber 04 (The Span) — High-Detail Sunlit Botanical Conservatory (GPU-Instanced).
+ * Textured flagstone & turf grounds, terraced limestone walls, trimmed boxwood hedges,
+ * sculpted boulders, garden pergola arches, exterior reflecting pool, swaying olive &
+ * cherry-blossom trees, flowering beds, and drifting golden pollen (~14 draw calls total).
  */
 export function buildGardenConservatory(scene: T.Scene, level: Chamber, shellRoot: T.Object3D): BiomeHandle {
   const [x0, y0, z0] = level.room.min
@@ -472,88 +625,50 @@ export function buildGardenConservatory(scene: T.Scene, level: Chamber, shellRoo
   const cx = (x0 + x1) * 0.5
   const cy = (y0 + y1) * 0.5
   const cz = (z0 + z1) * 0.5
+  const floorY = y0 - 0.55
   const rng = seededRandom(40421)
 
   const root = new T.Group()
   root.name = 'GardenConservatory'
   root.visible = false
 
-  // 1. Golden-Hour Botanical Sky Dome (warm azure zenith, apricot horizon, drifting cumulus clouds, sunlit hills)
+  // 1. Golden-Hour Botanical Sky Dome
   const skyUniforms = { uTime: { value: 0 } }
   const skyMat = new T.ShaderMaterial({
     side: T.BackSide,
     depthWrite: false,
     fog: false,
     uniforms: skyUniforms,
-    vertexShader: `
-      varying vec3 vDir;
-      void main() {
-        vDir = normalize(position);
-        gl_Position = projectionMatrix * modelViewMatrix * vec4(position, 1.0);
-      }`,
+    vertexShader: `varying vec3 vDir; void main(){ vDir = normalize(position); gl_Position = projectionMatrix * modelViewMatrix * vec4(position, 1.0); }`,
     fragmentShader: `
       uniform float uTime;
       varying vec3 vDir;
-      float hash21(vec2 p) {
-        p = fract(p * vec2(123.34, 456.21));
-        p += dot(p, p + 45.32);
-        return fract(p.x * p.y);
+      float hash21(vec2 p){ p = fract(p * vec2(123.34, 456.21)); p += dot(p, p + 45.32); return fract(p.x * p.y); }
+      float vnoise(vec2 p){
+        vec2 i = floor(p), f = fract(p); f = f * f * (3.0 - 2.0 * f);
+        return mix(mix(hash21(i), hash21(i + vec2(1,0)), f.x), mix(hash21(i + vec2(0,1)), hash21(i + vec2(1,1)), f.x), f.y);
       }
-      float vnoise(vec2 p) {
-        vec2 i = floor(p), f = fract(p);
-        f = f * f * (3.0 - 2.0 * f);
-        return mix(
-          mix(hash21(i), hash21(i + vec2(1.0, 0.0)), f.x),
-          mix(hash21(i + vec2(0.0, 1.0)), hash21(i + vec2(1.0, 1.0)), f.x),
-          f.y
-        );
-      }
-      float fbm(vec2 p) {
-        float v = 0.0, a = 0.52;
-        for (int i = 0; i < 4; i++) {
-          v += a * vnoise(p);
-          p = p * 2.05 + vec2(4.7, 2.3);
-          a *= 0.48;
-        }
-        return v;
-      }
+      float fbm(vec2 p){ float v = 0.0, a = 0.52; for(int i = 0; i < 4; i++){ v += a * vnoise(p); p = p * 2.05 + vec2(4.7, 2.3); a *= 0.48; } return v; }
       void main() {
         vec3 d = normalize(vDir);
         float h = clamp(d.y, -0.3, 1.0);
-        vec3 zenith = vec3(0.22, 0.45, 0.72);
-        vec3 midSky = vec3(0.54, 0.72, 0.85);
-        vec3 horizon = vec3(0.98, 0.80, 0.56);
-        vec3 col = mix(horizon, midSky, smoothstep(0.0, 0.28, max(h, 0.0)));
-        col = mix(col, zenith, smoothstep(0.22, 0.85, max(h, 0.0)));
-
-        // Low golden afternoon sun
+        vec3 col = mix(vec3(0.98, 0.80, 0.56), vec3(0.54, 0.72, 0.85), smoothstep(0.0, 0.28, max(h, 0.0)));
+        col = mix(col, vec3(0.22, 0.45, 0.72), smoothstep(0.22, 0.85, max(h, 0.0)));
         vec3 sunDir = normalize(vec3(0.56, 0.24, 0.79));
         float sunDot = max(dot(d, sunDir), 0.0);
         col += vec3(1.0, 0.88, 0.62) * (pow(sunDot, 110.0) * 1.5 + pow(sunDot, 9.0) * 0.30);
-
-        // Soft drifting sunlit cumulus clouds
         if (d.y > 0.03) {
           vec2 cuv = d.xz / (d.y + 0.22) * 1.15 + vec2(uTime * 0.008, uTime * 0.004);
-          float c1 = fbm(cuv);
-          float c2 = fbm(cuv * 2.1 + vec2(c1 * 0.7, -uTime * 0.005));
+          float c1 = fbm(cuv), c2 = fbm(cuv * 2.1 + vec2(c1 * 0.7, -uTime * 0.005));
           float cloud = smoothstep(0.46, 0.76, c1 * 0.68 + c2 * 0.32) * smoothstep(0.03, 0.18, d.y);
           vec3 cloudLit = mix(vec3(0.98, 0.93, 0.85), vec3(1.0, 0.90, 0.72), pow(sunDot, 2.0));
-          vec3 cloudShade = vec3(0.60, 0.67, 0.76);
-          col = mix(col, mix(cloudShade, cloudLit, smoothstep(0.35, 0.75, c2)), cloud * 0.84);
+          col = mix(col, mix(vec3(0.60, 0.67, 0.76), cloudLit, smoothstep(0.35, 0.75, c2)), cloud * 0.84);
         }
-
-        // Rolling sunlit botanical garden hills with subtle golden atmospheric perspective
         float az = atan(d.z, d.x);
-        float hillFar = 0.065 + 0.045 * sin(az * 2.3 + 0.8) + 0.022 * sin(az * 6.1 - 1.2);
-        float hillNear = 0.028 + 0.028 * sin(az * 3.7 - 0.5) + 0.014 * cos(az * 9.4 + 0.4);
-        if (d.y < hillFar) {
-          vec3 farHill = mix(vec3(0.34, 0.46, 0.40), vec3(0.60, 0.60, 0.48), pow(sunDot, 2.0) * 0.55);
-          col = mix(col, farHill, smoothstep(hillFar, hillFar - 0.018, d.y));
-        }
-        if (d.y < hillNear) {
-          vec3 nearHill = mix(vec3(0.16, 0.30, 0.18), vec3(0.30, 0.42, 0.24), smoothstep(-0.18, hillNear, d.y));
-          col = mix(col, nearHill, smoothstep(hillNear, hillNear - 0.014, d.y));
-        }
+        float hillFar = 0.075 + 0.045 * sin(az * 2.3 + 0.8) + 0.022 * sin(az * 6.1 - 1.2);
+        float hillNear = 0.032 + 0.028 * sin(az * 3.7 - 0.5) + 0.014 * cos(az * 9.4 + 0.4);
+        if (d.y < hillFar) col = mix(col, mix(vec3(0.34, 0.46, 0.40), vec3(0.60, 0.60, 0.48), pow(sunDot, 2.0) * 0.55), smoothstep(hillFar, hillFar - 0.018, d.y));
+        if (d.y < hillNear) col = mix(col, mix(vec3(0.16, 0.30, 0.18), vec3(0.30, 0.42, 0.24), smoothstep(-0.18, hillNear, d.y)), smoothstep(hillNear, hillNear - 0.014, d.y));
         gl_FragColor = vec4(col, 1.0);
         #include <tonemapping_fragment>
         #include <colorspace_fragment>
@@ -565,119 +680,201 @@ export function buildGardenConservatory(scene: T.Scene, level: Chamber, shellRoo
   skyDome.renderOrder = -10
   root.add(skyDome)
 
-  // 2. Exterior Garden Lawn & Limestone Planter Curbs
-  const groundMat = new T.MeshStandardMaterial({ color: 0x3b5930, roughness: 0.94, metalness: 0.0 })
-  const stoneMat = new T.MeshStandardMaterial({ color: 0x9b9284, roughness: 0.85, metalness: 0.04 })
-  const ground = new T.Mesh(new T.RingGeometry(1.0, 48, 36), groundMat)
-  ground.rotation.x = -Math.PI / 2
-  ground.position.set(cx, y0 - 0.55, cz)
-  root.add(ground)
+  // 2. Textured Lush Turf & Flagstone Pathway Ground + Exterior Reflecting Pond
+  const turfTex = makeGroundTexture(
+    '#3c5c2f',
+    ['#2f4d26', '#4a6e38', '#597c3e', '#35532a', '#637a42'],
+    ['#27421f', '#72944c', '#88a85e', '#d6e39b'],
+    true,
+    404,
+  )
+  const groundMat = new T.MeshStandardMaterial({ map: turfTex, roughness: 0.92, metalness: 0.0 })
+  const ground = buildExteriorGround(level, floorY, groundMat)
+  root.add(ground.group)
 
-  const curbGeoX = new T.BoxGeometry(x1 - x0 + 6.4, 0.68, 1.6)
-  const curbGeoZ = new T.BoxGeometry(1.6, 0.68, z1 - z0 + 6.4)
-  for (const [px, pz, geo] of [
-    [cx, z1 + 1.5, curbGeoX],
-    [cx, z0 - 1.5, curbGeoX],
-    [x1 + 1.5, cz, curbGeoZ],
-    [x0 - 1.5, cz, curbGeoZ],
-  ] as [number, number, T.BufferGeometry][]) {
-    const curb = new T.Mesh(geo, stoneMat)
-    curb.position.set(px, y0 - 0.22, pz)
-    root.add(curb)
+  // Sunlit exterior garden reflecting pond outside the south-east glass
+  const pondMat = new T.MeshPhysicalMaterial({
+    color: 0x3b7a78,
+    roughness: 0.08,
+    metalness: 0.05,
+    clearcoat: 1.0,
+    reflectivity: 0.9,
+  })
+  const pondGeo = new T.PlaneGeometry(11.0, 4.4)
+  const pond = new T.Mesh(pondGeo, pondMat)
+  pond.rotation.x = -Math.PI / 2
+  pond.position.set(cx + 2.0, floorY + 0.06, z1 + 5.2)
+  root.add(pond)
+
+  // 3. Instanced Limestone Terraces, Planter Walls, Pergola Arches, Trimmed Hedges & Boulders
+  const stoneMat = new T.MeshStandardMaterial({ color: 0xa69d8e, roughness: 0.84, metalness: 0.03 })
+  const hedgeMat = new T.MeshStandardMaterial({ color: 0x2f5a2b, roughness: 0.88, metalness: 0.0 })
+  const boulderMat = new T.MeshStandardMaterial({ color: 0x7c7970, roughness: 0.92, metalness: 0.02 })
+  const boxGeo = new T.BoxGeometry(1, 1, 1)
+  const rockGeo = new T.DodecahedronGeometry(1.0, 1)
+  const dummy = new T.Object3D()
+
+  const stoneMats: T.Matrix4[] = []
+  const hedgeMats: T.Matrix4[] = []
+  const rockMats: T.Matrix4[] = []
+  const pushBox = (arr: T.Matrix4[], x: number, y: number, z: number, sx: number, sy: number, sz: number, ry = 0) => {
+    dummy.position.set(x, y, z)
+    dummy.rotation.set(0, ry, 0)
+    dummy.scale.set(sx, sy, sz)
+    dummy.updateMatrix()
+    arr.push(dummy.matrix.clone())
   }
 
-  // 3. Crisp Painted Leaf-Spray Textures (olive-emerald, sunlit sage, and soft flowering blossom)
+  // Limestone planter curbs + pond rim + garden pergola colonnade outside south & east glass
+  pushBox(stoneMats, cx, floorY + 0.34, z1 + 1.5, x1 - x0 + 6.0, 0.68, 1.5)
+  pushBox(stoneMats, cx, floorY + 0.34, z0 - 1.5, x1 - x0 + 6.0, 0.68, 1.5)
+  pushBox(stoneMats, x1 + 1.5, floorY + 0.34, cz, 1.5, 0.68, z1 - z0 + 6.0)
+  pushBox(stoneMats, x0 - 1.5, floorY + 0.34, cz, 1.5, 0.68, z1 - z0 + 6.0)
+  // Pond coping rim
+  pushBox(stoneMats, cx + 2.0, floorY + 0.14, z1 + 2.9, 11.6, 0.28, 0.42)
+  pushBox(stoneMats, cx + 2.0, floorY + 0.14, z1 + 7.5, 11.6, 0.28, 0.42)
+  pushBox(stoneMats, cx - 3.6, floorY + 0.14, z1 + 5.2, 0.42, 0.28, 4.8)
+  pushBox(stoneMats, cx + 7.6, floorY + 0.14, z1 + 5.2, 0.42, 0.28, 4.8)
+  // Decorative stone pergola pillars & beams along the east garden walk
+  for (let p = 0; p < 5; p++) {
+    const pz = z0 + 1.0 + p * 2.6
+    pushBox(stoneMats, x1 + 4.4, floorY + 1.75, pz, 0.34, 3.5, 0.34)
+    pushBox(stoneMats, x1 + 7.4, floorY + 1.75, pz, 0.34, 3.5, 0.34)
+    pushBox(stoneMats, x1 + 5.9, floorY + 3.55, pz, 3.6, 0.22, 0.26)
+  }
+  pushBox(stoneMats, x1 + 4.4, floorY + 3.72, cz, 0.24, 0.24, 11.5)
+  pushBox(stoneMats, x1 + 7.4, floorY + 3.72, cz, 0.24, 0.24, 11.5)
+
+  // Trimmed architectural boxwood hedges framing the exterior beds
+  for (const hx of [x0 + 3, x0 + 9, x0 + 15, x0 + 20]) {
+    pushBox(hedgeMats, hx, floorY + 0.92, z1 + 1.65, 3.6, 0.72, 0.85)
+    if (hx > x0 + 11) pushBox(hedgeMats, hx, floorY + 0.92, z0 - 1.65, 3.6, 0.72, 0.85)
+  }
+  for (const hz of [z0 + 2.5, z0 + 6.5, z0 + 10.0]) {
+    pushBox(hedgeMats, x1 + 1.65, floorY + 0.92, hz, 0.85, 0.72, 2.8)
+    pushBox(hedgeMats, x0 - 1.65, floorY + 0.92, hz, 0.85, 0.72, 2.8)
+  }
+
+  // Sculpted garden boulders nestled into the beds
+  const rockPts = exteriorRingPositions(level, 28, 2.2, 14.0, rng, true)
+  for (const pt of rockPts) {
+    const r = 0.45 + rng() * 0.85
+    dummy.position.set(pt.x, floorY + r * 0.32, pt.z)
+    dummy.rotation.set(rng() * 2, rng() * 6, rng() * 2)
+    dummy.scale.set(r * 1.3, r * 0.65, r * 1.1)
+    dummy.updateMatrix()
+    rockMats.push(dummy.matrix.clone())
+  }
+
+  root.add(makeInstanced(boxGeo, stoneMat, stoneMats))
+  root.add(makeInstanced(boxGeo, hedgeMat, hedgeMats))
+  root.add(makeInstanced(rockGeo, boulderMat, rockMats))
+
+  // 4. GPU-Instanced Branching Trees, Cherry Blossoms, Shrubs & Arching Ferns (only 4 draw calls!)
+  const windUniform = { value: 0 }
   const oliveTex = makeLeafClusterTexture(['#2f5c2b', '#417335', '#588c42', '#6ea04f', '#244a22'], undefined, 41)
-  const blossomTex = makeLeafClusterTexture(
-    ['#3c6b34', '#508241', '#679950'],
-    ['#fff3e6', '#f7c5b6', '#f9dce6'],
-    42,
-  )
+  const blossomTex = makeLeafClusterTexture(['#3c6b34', '#508241', '#679950'], ['#fff3e6', '#f7c5b6', '#f9dce6'], 42)
   const fernTex = makePalmFrondTexture('#2f642c', '#74a84a', 43)
 
-  const oliveMat = new T.MeshStandardMaterial({
-    map: oliveTex,
-    alphaTest: 0.42,
-    roughness: 0.78,
-    metalness: 0.0,
-    side: T.DoubleSide,
-  })
-  const blossomMat = new T.MeshStandardMaterial({
-    map: blossomTex,
-    alphaTest: 0.42,
-    roughness: 0.76,
-    metalness: 0.0,
-    side: T.DoubleSide,
-  })
-  const fernMat = new T.MeshStandardMaterial({
-    map: fernTex,
-    alphaTest: 0.42,
-    roughness: 0.76,
-    metalness: 0.0,
-    side: T.DoubleSide,
-  })
-  const barkMat = new T.MeshStandardMaterial({ color: 0x574333, roughness: 0.94, metalness: 0.0 })
+  const oliveMat = new T.MeshStandardMaterial({ map: oliveTex, alphaTest: 0.42, roughness: 0.78, side: T.DoubleSide })
+  const blossomMat = new T.MeshStandardMaterial({ map: blossomTex, alphaTest: 0.42, roughness: 0.76, side: T.DoubleSide })
+  const fernMat = new T.MeshStandardMaterial({ map: fernTex, alphaTest: 0.42, roughness: 0.76, side: T.DoubleSide })
+  addWindSway(oliveMat, windUniform, 0.09)
+  addWindSway(blossomMat, windUniform, 0.09)
+  addWindSway(fernMat, windUniform, 0.11)
 
+  const barkMat = new T.MeshStandardMaterial({ color: 0x574333, roughness: 0.94, metalness: 0.0 })
   const trunkGeo = new T.CylinderGeometry(0.11, 0.24, 1.0, 8)
   const cardGeo = new T.PlaneGeometry(1.6, 1.6)
   const fernGeo = makeCurvedFrondGeometry(0.9, 1.9, 0.48)
 
-  const swayItems: { obj: T.Object3D; phase: number; amp: number }[] = []
+  const trunkMats: T.Matrix4[] = []
+  const oliveCards: T.Matrix4[] = []
+  const blossomCards: T.Matrix4[] = []
+  const fernMats: T.Matrix4[] = []
 
-  // Trees placed with strict clearance (pad >= 4.6 m > crownRadius ~2.6 m) so zero leaves clip glass
-  const treeCoords = exteriorRingPositions(level, 26, 4.8, 17.5, rng, true)
+  const treeCoords = exteriorRingPositions(level, 32, 4.8, 18.5, rng, true)
   for (let i = 0; i < treeCoords.length; i++) {
     const { x, z } = treeCoords[i]
-    const h = 4.2 + rng() * 4.6
-    const crownR = 1.9 + rng() * 1.15
-    const tree = createLeafyTree(h, crownR, trunkGeo, cardGeo, barkMat, i % 4 === 1 ? blossomMat : oliveMat, rng, 14)
-    tree.position.set(x, y0 - 0.55, z)
-    root.add(tree)
-    swayItems.push({ obj: tree, phase: rng() * Math.PI * 2, amp: 0.012 + rng() * 0.01 })
+    // Skip right on top of the garden pond
+    if (z > z1 + 2.4 && z < z1 + 8.0 && x > cx - 4.2 && x < cx + 8.2) continue
+    const h = 4.4 + rng() * 4.8
+    const crownR = 2.0 + rng() * 1.15
+    const tr = 0.7 + h * 0.06
+    dummy.position.set(x, floorY + h * 0.5, z)
+    dummy.rotation.set(0, rng() * 6, 0)
+    dummy.scale.set(tr, h, tr)
+    dummy.updateMatrix()
+    trunkMats.push(dummy.matrix.clone())
+
+    for (let b = 0; b < 4; b++) {
+      const ang = (b / 4) * Math.PI * 2 + rng() * 0.6
+      const bLen = crownR * (0.75 + rng() * 0.35)
+      dummy.position.set(x + Math.cos(ang) * bLen * 0.32, floorY + h * 0.78 + bLen * 0.25, z + Math.sin(ang) * bLen * 0.32)
+      dummy.rotation.set(Math.sin(ang) * 0.72, 0, -Math.cos(ang) * 0.72)
+      dummy.scale.set(tr * 0.45, bLen, tr * 0.45)
+      dummy.updateMatrix()
+      trunkMats.push(dummy.matrix.clone())
+    }
+
+    const targetCards = i % 3 === 1 ? blossomCards : oliveCards
+    for (let c = 0; c < 14; c++) {
+      const layer = c / 14
+      const ang = c * 2.39996 + rng() * 0.4
+      const rad = crownR * (0.15 + 0.62 * Math.sqrt(layer))
+      const cyOff = h * 0.76 + (0.55 - Math.abs(layer - 0.5)) * crownR * 1.15 + (rng() - 0.5) * 0.8
+      const sc = crownR * (0.75 + rng() * 0.48)
+      dummy.position.set(x + Math.cos(ang) * rad, floorY + cyOff, z + Math.sin(ang) * rad)
+      dummy.rotation.order = 'YXZ'
+      dummy.rotation.set((rng() - 0.5) * 0.75, ang + (rng() - 0.5) * 1.2, (rng() - 0.5) * 0.55)
+      dummy.scale.set(sc, sc, sc)
+      dummy.updateMatrix()
+      targetCards.push(dummy.matrix.clone())
+    }
   }
 
-  // Lush foreground conservatory flowerbeds & arching ferns right outside the glass (pad 1.6..4.4 m)
-  const bedCoords = exteriorRingPositions(level, 40, 1.75, 4.8, rng, true)
+  // Lush foreground flowerbeds & fern rosettes strictly outside the glass
+  const bedCoords = exteriorRingPositions(level, 58, 1.75, 5.2, rng, true)
   for (let i = 0; i < bedCoords.length; i++) {
     const { x, z } = bedCoords[i]
-    const bush = new T.Group()
+    if (z > z1 + 2.6 && z < z1 + 7.8 && x > cx - 4.0 && x < cx + 8.0) continue
     if (i % 3 === 0) {
-      // Arching fern rosette
       for (let f = 0; f < 6; f++) {
-        const frond = new T.Mesh(fernGeo, fernMat)
-        frond.rotation.order = 'YXZ'
-        frond.rotation.y = (f / 6) * Math.PI * 2 + rng() * 0.3
-        frond.rotation.x = 0.55 + rng() * 0.38
+        dummy.position.set(x, floorY + 0.42, z)
+        dummy.rotation.order = 'YXZ'
+        dummy.rotation.set(0.55 + rng() * 0.38, (f / 6) * Math.PI * 2 + rng() * 0.3, 0)
         const sc = 0.6 + rng() * 0.45
-        frond.scale.set(sc, sc, sc)
-        bush.add(frond)
+        dummy.scale.set(sc, sc, sc)
+        dummy.updateMatrix()
+        fernMats.push(dummy.matrix.clone())
       }
     } else {
-      // Crossed flowering garden shrub cards
-      const mat = i % 2 === 0 ? blossomMat : oliveMat
+      const targetCards = i % 2 === 0 ? blossomCards : oliveCards
       for (let c = 0; c < 4; c++) {
-        const card = new T.Mesh(cardGeo, mat)
         const sc = 0.75 + rng() * 0.55
-        card.scale.set(sc, sc, sc)
-        card.position.y = sc * 0.65
-        card.rotation.y = (c / 4) * Math.PI + rng() * 0.4
-        card.rotation.x = (rng() - 0.5) * 0.35
-        bush.add(card)
+        dummy.position.set(x, floorY + 0.45 + sc * 0.55, z)
+        dummy.rotation.order = 'YXZ'
+        dummy.rotation.set((rng() - 0.5) * 0.35, (c / 4) * Math.PI + rng() * 0.4, 0)
+        dummy.scale.set(sc, sc, sc)
+        dummy.updateMatrix()
+        targetCards.push(dummy.matrix.clone())
       }
     }
-    bush.position.set(x, y0 - 0.15, z)
-    root.add(bush)
-    swayItems.push({ obj: bush, phase: rng() * Math.PI * 2, amp: 0.018 })
   }
 
-  // 4. Drifting Golden Pollen / Sun-Mote Particles outside the glass
-  const moteCount = 260
+  root.add(makeInstanced(trunkGeo, barkMat, trunkMats))
+  root.add(makeInstanced(cardGeo, oliveMat, oliveCards))
+  root.add(makeInstanced(cardGeo, blossomMat, blossomCards))
+  root.add(makeInstanced(fernGeo, fernMat, fernMats))
+
+  // 5. Drifting Golden Pollen Motes
+  const moteCount = 240
   const motePos = new Float32Array(moteCount * 3)
   const motePhase = new Float32Array(moteCount)
   const moteCoords = exteriorRingPositions(level, moteCount, 0.9, 12.5, rng, true)
   for (let i = 0; i < moteCount; i++) {
     motePos[i * 3] = moteCoords[i].x
-    motePos[i * 3 + 1] = y0 + 0.5 + rng() * (y1 - y0 + 2.5)
+    motePos[i * 3 + 1] = y0 + 0.5 + rng() * (y1 - y0 + 2.0)
     motePos[i * 3 + 2] = moteCoords[i].z
     motePhase[i] = rng() * Math.PI * 2
   }
@@ -690,31 +887,19 @@ export function buildGardenConservatory(scene: T.Scene, level: Chamber, shellRoo
     depthWrite: false,
     blending: T.AdditiveBlending,
     uniforms: moteUniforms,
-    vertexShader: `
-      attribute float aPhase;
-      uniform float uTime;
-      varying float vAlpha;
+    vertexShader: `attribute float aPhase; uniform float uTime; varying float vAlpha;
       void main() {
-        vec3 p = position;
-        p.x += sin(uTime * 0.35 + aPhase) * 0.35;
-        p.y += sin(uTime * 0.25 + aPhase * 1.7) * 0.28;
-        p.z += cos(uTime * 0.30 + aPhase * 1.3) * 0.35;
+        vec3 p = position + vec3(sin(uTime*0.35+aPhase)*0.35, sin(uTime*0.25+aPhase*1.7)*0.28, cos(uTime*0.30+aPhase*1.3)*0.35);
         vec4 mv = modelViewMatrix * vec4(p, 1.0);
         gl_PointSize = clamp(28.0 / max(-mv.z, 1.0), 1.5, 5.5);
         vAlpha = 0.45 + 0.45 * sin(uTime * 0.9 + aPhase * 2.1);
         gl_Position = projectionMatrix * mv;
       }`,
-    fragmentShader: `
-      varying float vAlpha;
-      void main() {
-        vec2 d = gl_PointCoord - 0.5;
-        float glow = exp(-dot(d, d) * 18.0);
-        gl_FragColor = vec4(1.0, 0.88, 0.58, glow * vAlpha * 0.65);
-      }`,
+    fragmentShader: `varying float vAlpha; void main(){ vec2 d = gl_PointCoord - 0.5; gl_FragColor = vec4(1.0, 0.88, 0.58, exp(-dot(d,d)*18.0) * vAlpha * 0.65); }`,
   })
   root.add(new T.Points(moteGeo, moteMat))
 
-  // 5. Warm Golden-Hour Sunlight
+  // 6. Warm Golden-Hour Sunlight
   const sunLight = new T.DirectionalLight(0xffe0ad, 2.3)
   sunLight.position.set(cx + 28, cy + 16, cz + 36)
   root.add(sunLight)
@@ -727,7 +912,7 @@ export function buildGardenConservatory(scene: T.Scene, level: Chamber, shellRoo
     mullionRgb: [0.075, 0.065, 0.055],
     bevelRgb: [0.36, 0.30, 0.22],
     mullionPitch: 3.0,
-    baseAlpha: 0.06,
+    baseAlpha: 0.055,
   })
 
   scene.add(root)
@@ -739,18 +924,23 @@ export function buildGardenConservatory(scene: T.Scene, level: Chamber, shellRoo
     update(t: number) {
       skyUniforms.uTime.value = t
       moteUniforms.uTime.value = t
-      for (const s of swayItems) {
-        s.obj.rotation.z = Math.sin(t * 0.95 + s.phase) * s.amp
-        s.obj.rotation.x = Math.cos(t * 0.72 + s.phase * 1.3) * s.amp * 0.6
-      }
+      windUniform.value = t
     },
     dispose() {
       glass.dispose()
       scene.remove(root)
       skyMat.dispose()
       skyDome.geometry.dispose()
+      turfTex.dispose()
       groundMat.dispose()
+      ground.geometries.forEach((g) => g.dispose())
+      pondMat.dispose()
+      pondGeo.dispose()
       stoneMat.dispose()
+      hedgeMat.dispose()
+      boulderMat.dispose()
+      boxGeo.dispose()
+      rockGeo.dispose()
       barkMat.dispose()
       oliveTex.dispose()
       blossomTex.dispose()
@@ -768,9 +958,10 @@ export function buildGardenConservatory(scene: T.Scene, level: Chamber, shellRoo
 }
 
 /**
- * Chamber 07 (Velocity Inversion) — Misty Emerald Rainforest / Jungle Canopy Dome.
- * Towering branching rainforest trees with airy painted foliage canopies, curved tropical
- * palm fronds, leafy hanging lianas outside the mullions, layered humid mist & fireflies.
+ * Chamber 07 (Velocity Inversion) — High-Detail Misty Jungle Canopy Dome (GPU-Instanced).
+ * Raised mossy rainforest floor, cliff boulders, grounded curved-trunk tropical palms (zero
+ * floating fronds!), dense fern undergrowth carpets, towering buttressed canopy trees,
+ * lush hanging lianas, and soft canopy mist shafts (~12 draw calls total for 120+ FPS).
  */
 export function buildJungleCanopy(scene: T.Scene, level: Chamber, shellRoot: T.Object3D): BiomeHandle {
   const [x0, y0, z0] = level.room.min
@@ -778,6 +969,8 @@ export function buildJungleCanopy(scene: T.Scene, level: Chamber, shellRoot: T.O
   const cx = (x0 + x1) * 0.5
   const cy = (y0 + y1) * 0.5
   const cz = (z0 + z1) * 0.5
+  // Keep exterior jungle terrain lush and visible right outside the main glass walls (R-016)
+  const floorY = Math.max(y0 - 0.5, -1.15)
   const rng = seededRandom(70793)
 
   const root = new T.Group()
@@ -791,71 +984,36 @@ export function buildJungleCanopy(scene: T.Scene, level: Chamber, shellRoot: T.O
     depthWrite: false,
     fog: false,
     uniforms: skyUniforms,
-    vertexShader: `
-      varying vec3 vDir;
-      void main() {
-        vDir = normalize(position);
-        gl_Position = projectionMatrix * modelViewMatrix * vec4(position, 1.0);
-      }`,
+    vertexShader: `varying vec3 vDir; void main(){ vDir = normalize(position); gl_Position = projectionMatrix * modelViewMatrix * vec4(position, 1.0); }`,
     fragmentShader: `
       uniform float uTime;
       varying vec3 vDir;
-      float hash21(vec2 p) {
-        p = fract(p * vec2(127.1, 311.7));
-        p += dot(p, p + 34.5);
-        return fract(p.x * p.y);
+      float hash21(vec2 p){ p = fract(p * vec2(127.1, 311.7)); p += dot(p, p + 34.5); return fract(p.x * p.y); }
+      float vnoise(vec2 p){
+        vec2 i = floor(p), f = fract(p); f = f * f * (3.0 - 2.0 * f);
+        return mix(mix(hash21(i), hash21(i + vec2(1,0)), f.x), mix(hash21(i + vec2(0,1)), hash21(i + vec2(1,1)), f.x), f.y);
       }
-      float vnoise(vec2 p) {
-        vec2 i = floor(p), f = fract(p);
-        f = f * f * (3.0 - 2.0 * f);
-        return mix(
-          mix(hash21(i), hash21(i + vec2(1.0, 0.0)), f.x),
-          mix(hash21(i + vec2(0.0, 1.0)), hash21(i + vec2(1.0, 1.0)), f.x),
-          f.y
-        );
-      }
-      float fbm(vec2 p) {
-        float v = 0.0, a = 0.52;
-        for (int i = 0; i < 4; i++) {
-          v += a * vnoise(p);
-          p = p * 2.08 + vec2(3.1, 6.4);
-          a *= 0.48;
-        }
-        return v;
-      }
+      float fbm(vec2 p){ float v = 0.0, a = 0.52; for(int i = 0; i < 4; i++){ v += a * vnoise(p); p = p * 2.08 + vec2(3.1, 6.4); a *= 0.48; } return v; }
       void main() {
         vec3 d = normalize(vDir);
         float h = clamp(d.y, -0.35, 1.0);
-        vec3 canopyTop = vec3(0.26, 0.54, 0.52);
-        vec3 mistMid = vec3(0.56, 0.78, 0.68);
-        vec3 deepMist = vec3(0.12, 0.28, 0.23);
-        vec3 col = mix(deepMist, mistMid, smoothstep(-0.18, 0.22, h));
-        col = mix(col, canopyTop, smoothstep(0.22, 0.85, h));
-
+        vec3 col = mix(vec3(0.12, 0.28, 0.23), vec3(0.56, 0.78, 0.68), smoothstep(-0.18, 0.22, h));
+        col = mix(col, vec3(0.26, 0.54, 0.52), smoothstep(0.22, 0.85, h));
         vec3 sunDir = normalize(vec3(-0.46, 0.44, 0.77));
         float sunDot = max(dot(d, sunDir), 0.0);
         col += vec3(0.96, 1.0, 0.76) * (pow(sunDot, 45.0) * 0.95 + pow(sunDot, 6.0) * 0.26);
-
         if (d.y > 0.0) {
           vec2 muv = d.xz / (d.y + 0.3) * 1.3 + vec2(uTime * 0.012, -uTime * 0.006);
-          float m = fbm(muv);
-          col = mix(col, vec3(0.84, 0.94, 0.86), smoothstep(0.45, 0.82, m) * 0.42 * smoothstep(0.0, 0.25, d.y));
+          col = mix(col, vec3(0.84, 0.94, 0.86), smoothstep(0.45, 0.82, fbm(muv)) * 0.42 * smoothstep(0.0, 0.25, d.y));
         }
-
         float az = atan(d.z, d.x);
-        float ridgeFar = 0.14 + 0.08 * sin(az * 2.1 + 1.1) + 0.04 * sin(az * 5.7 - 0.8);
-        float ridgeMid = 0.06 + 0.055 * sin(az * 3.4 - 0.6) + 0.025 * cos(az * 11.0 + 0.5);
-        float mistBand = exp(-pow((d.y - 0.04) * 9.0, 2.0)) * 0.48;
-        if (d.y < ridgeFar) {
-          col = mix(col, vec3(0.16, 0.32, 0.27), smoothstep(ridgeFar, ridgeFar - 0.025, d.y));
-        }
-        if (d.y < ridgeMid) {
-          vec3 midCol = mix(vec3(0.06, 0.16, 0.11), vec3(0.12, 0.26, 0.18), smoothstep(-0.25, ridgeMid, d.y));
-          col = mix(col, midCol, smoothstep(ridgeMid, ridgeMid - 0.02, d.y));
-        }
+        float ridgeFar = 0.16 + 0.08 * sin(az * 2.1 + 1.1) + 0.04 * sin(az * 5.7 - 0.8);
+        float ridgeMid = 0.08 + 0.055 * sin(az * 3.4 - 0.6) + 0.025 * cos(az * 11.0 + 0.5);
+        float mistBand = exp(-pow((d.y - 0.05) * 9.0, 2.0)) * 0.48;
+        if (d.y < ridgeFar) col = mix(col, vec3(0.16, 0.32, 0.27), smoothstep(ridgeFar, ridgeFar - 0.025, d.y));
+        if (d.y < ridgeMid) col = mix(col, mix(vec3(0.06, 0.16, 0.11), vec3(0.12, 0.26, 0.18), smoothstep(-0.25, ridgeMid, d.y)), smoothstep(ridgeMid, ridgeMid - 0.02, d.y));
         float mistNoise = fbm(vec2(az * 3.5 + uTime * 0.018, d.y * 8.0));
         col = mix(col, vec3(0.68, 0.86, 0.74), mistBand * (0.45 + 0.55 * mistNoise));
-
         gl_FragColor = vec4(col, 1.0);
         #include <tonemapping_fragment>
         #include <colorspace_fragment>
@@ -867,108 +1025,178 @@ export function buildJungleCanopy(scene: T.Scene, level: Chamber, shellRoot: T.O
   skyDome.renderOrder = -10
   root.add(skyDome)
 
-  const floorMat = new T.MeshStandardMaterial({ color: 0x142818, roughness: 0.96, metalness: 0.0 })
-  const jungleFloor = new T.Mesh(new T.RingGeometry(1.0, 48, 36), floorMat)
-  jungleFloor.rotation.x = -Math.PI / 2
-  jungleFloor.position.set(cx, y0 - 0.8, cz)
-  root.add(jungleFloor)
+  // 2. Textured Mossy Rainforest Floor
+  const mossTex = makeGroundTexture(
+    '#1b331d',
+    ['#142817', '#254524', '#2f5429', '#1e2b1b', '#385e2e'],
+    ['#122113', '#497338', '#5c8c42', '#2b3d22'],
+    false,
+    707,
+  )
+  const floorMat = new T.MeshStandardMaterial({ map: mossTex, roughness: 0.95, metalness: 0.0 })
+  const jungleFloor = buildExteriorGround(level, floorY, floorMat)
+  root.add(jungleFloor.group)
 
-  // 2. Crisp Painted Rainforest Textures (dense emerald foliage, arched palm fronds, trailing lianas)
+  // 3. GPU-Instanced Rainforest Trees, Grounded Curved Palms, Undergrowth Ferns, Mossy Cliffs & Vines
+  const windUniform = { value: 0 }
   const canopyTex = makeLeafClusterTexture(['#173f20', '#215728', '#2d6e30', '#3f8438', '#123219'], undefined, 71)
-  const palmTex = makePalmFrondTexture('#1b4f24', '#4e8f3c', 72)
+  const palmTex = makePalmFrondTexture('#1b4f24', '#55963f', 72)
   const vineTex = makeVineTexture(73)
 
-  const canopyMat = new T.MeshStandardMaterial({
-    map: canopyTex,
-    alphaTest: 0.42,
-    roughness: 0.78,
-    metalness: 0.0,
-    side: T.DoubleSide,
-  })
-  const palmMat = new T.MeshStandardMaterial({
-    map: palmTex,
-    alphaTest: 0.42,
-    roughness: 0.74,
-    metalness: 0.0,
-    side: T.DoubleSide,
-  })
-  const vineMat = new T.MeshStandardMaterial({
-    map: vineTex,
-    alphaTest: 0.42,
-    roughness: 0.80,
-    metalness: 0.0,
-    side: T.DoubleSide,
-  })
-  const barkMat = new T.MeshStandardMaterial({ color: 0x3b2d21, roughness: 0.95, metalness: 0.0 })
+  const canopyMat = new T.MeshStandardMaterial({ map: canopyTex, alphaTest: 0.42, roughness: 0.78, side: T.DoubleSide })
+  const palmMat = new T.MeshStandardMaterial({ map: palmTex, alphaTest: 0.42, roughness: 0.74, side: T.DoubleSide })
+  const vineMat = new T.MeshStandardMaterial({ map: vineTex, alphaTest: 0.42, roughness: 0.80, side: T.DoubleSide })
+  addWindSway(canopyMat, windUniform, 0.11)
+  addWindSway(palmMat, windUniform, 0.14)
+  addWindSway(vineMat, windUniform, 0.12)
+
+  const barkMat = new T.MeshStandardMaterial({ color: 0x3c2e22, roughness: 0.95, metalness: 0.0 })
+  const palmBarkMat = new T.MeshStandardMaterial({ color: 0x5c4a38, roughness: 0.92, metalness: 0.0 })
+  const mossyRockMat = new T.MeshStandardMaterial({ color: 0x384d37, roughness: 0.94, metalness: 0.02 })
 
   const trunkGeo = new T.CylinderGeometry(0.18, 0.46, 1.0, 8)
-  const cardGeo = new T.PlaneGeometry(2.2, 2.2)
-  const frondGeo = makeCurvedFrondGeometry(1.65, 3.8, 1.15)
+  const palmTrunkGeo = makeCurvedPalmTrunkGeometry(0.24)
+  const cardGeo = new T.PlaneGeometry(2.3, 2.3)
+  const frondGeo = makeCurvedFrondGeometry(1.55, 3.6, 1.1)
   const vineGeo = new T.PlaneGeometry(1.35, 1.0)
   vineGeo.translate(0, -0.5, 0)
+  const rockGeo = new T.DodecahedronGeometry(1.0, 1)
 
-  const swayItems: { obj: T.Object3D; phase: number; amp: number }[] = []
+  const dummy = new T.Object3D()
+  const trunkMats: T.Matrix4[] = []
+  const palmTrunkMats: T.Matrix4[] = []
+  const canopyCards: T.Matrix4[] = []
+  const palmFrondMats: T.Matrix4[] = []
+  const vineMats: T.Matrix4[] = []
+  const rockMats: T.Matrix4[] = []
 
-  // 3. Towering Rainforest Canopy Trees — strictly cleared (pad >= 6.8 m > max crown reach ~4.2 m)
-  const treeCoords = exteriorRingPositions(level, 28, 7.0, 20.5, rng, true)
+  // Towering buttressed rainforest canopy trees (strict clearance pad >= 7.0 m)
+  const treeCoords = exteriorRingPositions(level, 32, 7.0, 21.5, rng, true)
   for (let i = 0; i < treeCoords.length; i++) {
     const { x, z } = treeCoords[i]
-    const h = 15.0 + rng() * 11.0
-    const crownR = 2.8 + rng() * 1.4
-    const tree = createLeafyTree(h, crownR, trunkGeo, cardGeo, barkMat, canopyMat, rng, 16)
-    tree.position.set(x, y0 - 0.8, z)
-    root.add(tree)
-    swayItems.push({ obj: tree, phase: rng() * Math.PI * 2, amp: 0.008 + rng() * 0.007 })
+    const h = 14.5 + rng() * 10.5
+    const crownR = 2.9 + rng() * 1.4
+    const tr = 0.8 + rng() * 0.55
+    dummy.position.set(x, floorY + h * 0.5, z)
+    dummy.rotation.set(0, rng() * 6, 0)
+    dummy.scale.set(tr, h, tr)
+    dummy.updateMatrix()
+    trunkMats.push(dummy.matrix.clone())
+
+    for (let b = 0; b < 4; b++) {
+      const ang = (b / 4) * Math.PI * 2 + rng() * 0.5
+      const bLen = crownR * 0.95
+      dummy.position.set(x + Math.cos(ang) * bLen * 0.32, floorY + h * 0.8 + bLen * 0.25, z + Math.sin(ang) * bLen * 0.32)
+      dummy.rotation.set(Math.sin(ang) * 0.72, 0, -Math.cos(ang) * 0.72)
+      dummy.scale.set(tr * 0.45, bLen, tr * 0.45)
+      dummy.updateMatrix()
+      trunkMats.push(dummy.matrix.clone())
+    }
+
+    for (let c = 0; c < 15; c++) {
+      const layer = c / 15
+      const ang = c * 2.39996 + rng() * 0.4
+      const rad = crownR * (0.15 + 0.65 * Math.sqrt(layer))
+      const cyOff = h * 0.78 + (0.55 - Math.abs(layer - 0.5)) * crownR * 1.15 + (rng() - 0.5) * 0.9
+      const sc = crownR * (0.78 + rng() * 0.48)
+      dummy.position.set(x + Math.cos(ang) * rad, floorY + cyOff, z + Math.sin(ang) * rad)
+      dummy.rotation.order = 'YXZ'
+      dummy.rotation.set((rng() - 0.5) * 0.75, ang + (rng() - 0.5) * 1.2, (rng() - 0.5) * 0.55)
+      dummy.scale.set(sc, sc, sc)
+      dummy.updateMatrix()
+      canopyCards.push(dummy.matrix.clone())
+    }
   }
 
-  // 4. Curved Tropical Palm Frond Clusters strictly outside the glass (pad >= 3.8 m)
-  const palmCoords = exteriorRingPositions(level, 36, 4.0, 9.5, rng, true)
+  // Grounded curved-trunk tropical palms (ZERO floating fronds! R-016)
+  const palmCoords = exteriorRingPositions(level, 32, 3.8, 11.5, rng, true)
   for (let i = 0; i < palmCoords.length; i++) {
     const { x, z } = palmCoords[i]
-    const cluster = new T.Group()
-    const py = y0 + 1.5 + rng() * ((y1 - y0) * 0.65)
-    const frondCount = 6 + Math.floor(rng() * 3)
+    const h = 4.2 + rng() * 7.8
+    const yaw = rng() * Math.PI * 2
+    const tr = 0.85 + rng() * 0.4
+    dummy.position.set(x, floorY - 0.35, z)
+    dummy.rotation.set(0, yaw, 0)
+    dummy.scale.set(tr, h, tr)
+    dummy.updateMatrix()
+    palmTrunkMats.push(dummy.matrix.clone())
+
+    // Exact crown tip of curved trunk (bendX = 0.24 rotated by yaw)
+    const tipOffset = 0.24 * tr
+    const tipX = x + Math.cos(yaw) * tipOffset
+    const tipZ = z - Math.sin(yaw) * tipOffset
+    const tipY = floorY - 0.35 + h
+    const frondCount = 7
     for (let f = 0; f < frondCount; f++) {
-      const frond = new T.Mesh(frondGeo, palmMat)
-      frond.rotation.order = 'YXZ'
-      frond.rotation.y = (f / frondCount) * Math.PI * 2 + rng() * 0.35
-      frond.rotation.x = 0.55 + rng() * 0.45
-      const sc = 0.68 + rng() * 0.55
-      frond.scale.set(sc, sc, sc)
-      cluster.add(frond)
+      dummy.position.set(tipX, tipY, tipZ)
+      dummy.rotation.order = 'YXZ'
+      dummy.rotation.set(0.55 + rng() * 0.42, (f / frondCount) * Math.PI * 2 + rng() * 0.28, 0)
+      const sc = 0.72 + rng() * 0.48
+      dummy.scale.set(sc, sc, sc)
+      dummy.updateMatrix()
+      palmFrondMats.push(dummy.matrix.clone())
     }
-    cluster.position.set(x, py, z)
-    root.add(cluster)
-    swayItems.push({ obj: cluster, phase: rng() * Math.PI * 2, amp: 0.02 + rng() * 0.014 })
   }
 
-  // 5. Lush Leafy Hanging Lianas draped outside the glass mullions (pad 1.2..2.8 m, oriented parallel to wall)
-  const vineCoords = exteriorRingPositions(level, 32, 1.35, 3.0, rng, true)
+  // Dense lush ground fern & broadleaf undergrowth carpets right outside the glass (pad 1.6..8.5 m)
+  const fernCoords = exteriorRingPositions(level, 64, 1.8, 8.5, rng, true)
+  for (let i = 0; i < fernCoords.length; i++) {
+    const { x, z } = fernCoords[i]
+    for (let f = 0; f < 5; f++) {
+      dummy.position.set(x, floorY + 0.05, z)
+      dummy.rotation.order = 'YXZ'
+      dummy.rotation.set(0.62 + rng() * 0.38, (f / 5) * Math.PI * 2 + rng() * 0.35, 0)
+      const sc = 0.48 + rng() * 0.42
+      dummy.scale.set(sc, sc, sc)
+      dummy.updateMatrix()
+      palmFrondMats.push(dummy.matrix.clone())
+    }
+  }
+
+  // Mossy cliff boulders & rainforest rock outcrops
+  const rockCoords = exteriorRingPositions(level, 36, 2.2, 16.0, rng, true)
+  for (const pt of rockCoords) {
+    const r = 0.9 + rng() * 1.9
+    dummy.position.set(pt.x, floorY + r * 0.35, pt.z)
+    dummy.rotation.set(rng() * 2, rng() * 6, rng() * 2)
+    dummy.scale.set(r * 1.35, r * 0.78, r * 1.15)
+    dummy.updateMatrix()
+    rockMats.push(dummy.matrix.clone())
+  }
+
+  // Lush leafy hanging lianas draped outside the glass mullions
+  const vineCoords = exteriorRingPositions(level, 34, 1.35, 3.0, rng, true)
   for (let i = 0; i < vineCoords.length; i++) {
     const { x, z, nx, nz } = vineCoords[i]
-    const vine = new T.Group()
     const len = 5.5 + rng() * 9.5
-    const stripA = new T.Mesh(vineGeo, vineMat)
-    stripA.scale.set(1, len, 1)
-    stripA.rotation.y = Math.atan2(nx, nz) + (rng() - 0.5) * 0.5
-    vine.add(stripA)
-    const stripB = new T.Mesh(vineGeo, vineMat)
-    stripB.scale.set(0.85, len * 0.92, 1)
-    stripB.rotation.y = stripA.rotation.y + Math.PI * 0.42
-    vine.add(stripB)
-    vine.position.set(x, y1 - 0.1, z)
-    root.add(vine)
-    swayItems.push({ obj: vine, phase: rng() * Math.PI * 2, amp: 0.024 + rng() * 0.015 })
+    const baseYaw = Math.atan2(nx, nz) + (rng() - 0.5) * 0.5
+    dummy.position.set(x, y1 - 0.1, z)
+    dummy.rotation.set(0, baseYaw, 0)
+    dummy.scale.set(1, len, 1)
+    dummy.updateMatrix()
+    vineMats.push(dummy.matrix.clone())
+
+    dummy.rotation.set(0, baseYaw + Math.PI * 0.42, 0)
+    dummy.scale.set(0.85, len * 0.92, 1)
+    dummy.updateMatrix()
+    vineMats.push(dummy.matrix.clone())
   }
 
-  // 6. Floating Humid Mist & Emerald-Gold Canopy Firefly Motes
-  const moteCount = 300
+  root.add(makeInstanced(trunkGeo, barkMat, trunkMats))
+  root.add(makeInstanced(palmTrunkGeo, palmBarkMat, palmTrunkMats))
+  root.add(makeInstanced(cardGeo, canopyMat, canopyCards))
+  root.add(makeInstanced(frondGeo, palmMat, palmFrondMats))
+  root.add(makeInstanced(vineGeo, vineMat, vineMats))
+  root.add(makeInstanced(rockGeo, mossyRockMat, rockMats))
+
+  // 4. Floating Humid Mist & Emerald-Gold Canopy Firefly Motes
+  const moteCount = 260
   const motePos = new Float32Array(moteCount * 3)
   const motePhase = new Float32Array(moteCount)
   const moteCoords = exteriorRingPositions(level, moteCount, 1.1, 13.5, rng, true)
   for (let i = 0; i < moteCount; i++) {
     motePos[i * 3] = moteCoords[i].x
-    motePos[i * 3 + 1] = y0 + 1.0 + rng() * (y1 - y0)
+    motePos[i * 3 + 1] = floorY + 1.0 + rng() * (y1 - floorY)
     motePos[i * 3 + 2] = moteCoords[i].z
     motePhase[i] = rng() * Math.PI * 2
   }
@@ -981,31 +1209,19 @@ export function buildJungleCanopy(scene: T.Scene, level: Chamber, shellRoot: T.O
     depthWrite: false,
     blending: T.AdditiveBlending,
     uniforms: moteUniforms,
-    vertexShader: `
-      attribute float aPhase;
-      uniform float uTime;
-      varying float vAlpha;
+    vertexShader: `attribute float aPhase; uniform float uTime; varying float vAlpha;
       void main() {
-        vec3 p = position;
-        p.x += sin(uTime * 0.42 + aPhase) * 0.45;
-        p.y += cos(uTime * 0.31 + aPhase * 1.5) * 0.35;
-        p.z += cos(uTime * 0.38 + aPhase * 1.2) * 0.45;
+        vec3 p = position + vec3(sin(uTime*0.42+aPhase)*0.45, cos(uTime*0.31+aPhase*1.5)*0.35, cos(uTime*0.38+aPhase*1.2)*0.45);
         vec4 mv = modelViewMatrix * vec4(p, 1.0);
         gl_PointSize = clamp(32.0 / max(-mv.z, 1.0), 1.8, 6.0);
         vAlpha = 0.35 + 0.55 * sin(uTime * 1.3 + aPhase * 2.4);
         gl_Position = projectionMatrix * mv;
       }`,
-    fragmentShader: `
-      varying float vAlpha;
-      void main() {
-        vec2 d = gl_PointCoord - 0.5;
-        float glow = exp(-dot(d, d) * 16.0);
-        gl_FragColor = vec4(0.74, 1.0, 0.62, glow * vAlpha * 0.62);
-      }`,
+    fragmentShader: `varying float vAlpha; void main(){ vec2 d = gl_PointCoord - 0.5; gl_FragColor = vec4(0.74, 1.0, 0.62, exp(-dot(d,d)*16.0) * vAlpha * 0.62); }`,
   })
   root.add(new T.Points(moteGeo, moteMat))
 
-  // 7. Tropical Canopy Sunlight & Humid Emerald Fill
+  // 5. Tropical Canopy Sunlight & Humid Emerald Fill
   const sunLight = new T.DirectionalLight(0xe4f7be, 2.2)
   sunLight.position.set(cx - 24, cy + 28, cz + 32)
   root.add(sunLight)
@@ -1018,7 +1234,7 @@ export function buildJungleCanopy(scene: T.Scene, level: Chamber, shellRoot: T.O
     mullionRgb: [0.045, 0.062, 0.052],
     bevelRgb: [0.22, 0.34, 0.28],
     mullionPitch: 3.4,
-    baseAlpha: 0.07,
+    baseAlpha: 0.065,
     humidityBand: 0.28,
   })
 
@@ -1031,18 +1247,19 @@ export function buildJungleCanopy(scene: T.Scene, level: Chamber, shellRoot: T.O
     update(t: number) {
       skyUniforms.uTime.value = t
       moteUniforms.uTime.value = t
-      for (const s of swayItems) {
-        s.obj.rotation.z = Math.sin(t * 1.05 + s.phase) * s.amp
-        s.obj.rotation.x = Math.cos(t * 0.78 + s.phase * 1.4) * s.amp * 0.65
-      }
+      windUniform.value = t
     },
     dispose() {
       glass.dispose()
       scene.remove(root)
       skyMat.dispose()
       skyDome.geometry.dispose()
+      mossTex.dispose()
       floorMat.dispose()
+      jungleFloor.geometries.forEach((g) => g.dispose())
       barkMat.dispose()
+      palmBarkMat.dispose()
+      mossyRockMat.dispose()
       canopyTex.dispose()
       palmTex.dispose()
       vineTex.dispose()
@@ -1050,9 +1267,11 @@ export function buildJungleCanopy(scene: T.Scene, level: Chamber, shellRoot: T.O
       palmMat.dispose()
       vineMat.dispose()
       trunkGeo.dispose()
+      palmTrunkGeo.dispose()
       cardGeo.dispose()
       frondGeo.dispose()
       vineGeo.dispose()
+      rockGeo.dispose()
       moteGeo.dispose()
       moteMat.dispose()
     },

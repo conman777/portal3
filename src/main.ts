@@ -91,9 +91,13 @@ async function start(level: Chamber, advanceToPlay = false, loaded?: Awaited<Ret
   const syncScene = buildRoom(scene, level, assets),
     spaceDome = buildChamberBiome(scene, level, scene),
     atmosphere = makeAtmosphere(scene, level, true, assets.cube),
-    feed = dropperFeed(scene, level),
-    gateDisplay = new GateDisplay(scene, r),
-    gun = makeGun(scene.environment, assets.gun, assets.samples),
+    feed = dropperFeed(scene, level)
+  // Temporarily apply biome glass while GateDisplay scans the scene so bakedShell never
+  // captures exterior glass walls and reverts them to solid Basalt after nested portal renders.
+  spaceDome?.setPlayMode(true)
+  const gateDisplay = new GateDisplay(scene, r)
+  spaceDome?.setPlayMode(false)
+  const gun = makeGun(scene.environment, assets.gun, assets.samples),
     avatar = makeAvatar(scene, assets.avatar),
     shots = new Shots(scene),
     audio = new Synth(!!level.lasers?.length)
@@ -969,6 +973,7 @@ async function start(level: Chamber, advanceToPlay = false, loaded?: Awaited<Ret
     if (quality.mirrorHz && !polish) {
       polish = floorReflection(scene, level)
       polish.warm(r,eye)
+      if (mode === 'play') spaceDome?.setPlayMode(true)
     }
     lastW = 0
     resize()

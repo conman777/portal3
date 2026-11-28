@@ -5,14 +5,15 @@ const shell = atrium(14, 15, 7.5, 12.7, [
   [10, 0.03, 3],
   [10, 0.03, 0.3],
   [21.94, 0.03, 0.3],
-  [21.94, 8.9, 0.3],
+  [21.94, 7.56, 0.3],
+  [21.94, 7.56, 10.5],
+  [21.94, 8.9, 10.5],
   [21.94, 8.9, 11.4],
 ])
-const glass = (id: string, center: Point, length: number, across = false) => ({
+const glass = (id: string, center: Point, length: number, across = false, height = 14) => ({
   id,
   center,
-  size: [0.12, 14, length] as Point,
-  passesPortalShots: true,
+  size: [0.12, height, length] as Point,
   rotation: across ? ([0, Math.SQRT1_2, 0, Math.SQRT1_2] as [number, number, number, number]) : undefined,
 })
 export const chamber05: Chamber = {
@@ -43,7 +44,7 @@ export const chamber05: Chamber = {
   // The receiving bay recycles a misdirected test subject without losing the test cube.
   hazards: [{ min: [7.99, 0, 0.99], max: [12.01, 14, 5.01], playerOnly: true }],
   glass: [
-    glass('cage-west', [7.9, 7, 3], 4.2),
+    glass('cage-west', [7.9, 5, 3], 4.2, false, 10),
     glass('cage-east', [12.1, 7, 3], 4.2),
     glass('cage-north', [10, 7, 0.9], 4.2, true),
     glass('cage-south', [10, 7, 5.1], 4.2, true),

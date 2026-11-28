@@ -22,6 +22,18 @@ function mouthScale(point: T.Vector3, radius: number, gates: Pair) {
 export function transportFixtures(scene: T.Scene, level: Chamber, assets: Assets) {
   const coolant: { uniforms: { time: { value: number } }; basin?: T.ShaderMaterial }[] = []
   const basins = (level.hazards ?? []).filter(z => !z.playerOnly)
+  // Hide flat structural sub-floor slab when elevated decks + water pits span the room (e.g. Ch 04)
+  // so the deep concrete basin, drainage pipes, and underwater floodlights are exposed beneath waterY.
+  if (basins.length) {
+    const subFloor = level.walls.find(w => w.id === 'floor' && !w.rotation)
+    if (subFloor) {
+      const subTop = subFloor.center[1] + subFloor.size[1] / 2
+      if (basins.every(z => subTop < z.max[1])) {
+        const floorObj = scene.getObjectByName('floor')
+        if (floorObj) floorObj.visible = false
+      }
+    }
+  }
   for (const zone of basins) {
     const { min, max } = zone
     const spanX = max[0] - min[0]
@@ -29,7 +41,7 @@ export function transportFixtures(scene: T.Scene, level: Chamber, assets: Assets
     const cx = (max[0] + min[0]) / 2
     const cz = (max[2] + min[2]) / 2
     const waterY = max[1]
-    const floorY = Math.min(waterY - 0.36, min[1] + 0.04)
+    const floorY = Math.min(waterY - 1.85, min[1] + 0.04)
 
     // Neutral lit concrete basin floor (2 triangles, obeys actual chamber lighting — caustics are
     // projected at display rate in the water surface shader across floor, pipes, saddles & walls).
@@ -398,12 +410,23 @@ export function transportFixtures(scene: T.Scene, level: Chamber, assets: Assets
           '#include <normal_fragment_maps>',
           `
           // Dual-layer mip-filtered wave atlas sampling: 3.0 m primary + rotated 1.13 m capillary layer
+          // Fallback to procedural 4-wave animated ripples when Medium/Low tier disables the atlas pass
           const mat2 ROT37 = mat2(0.7986, -0.6018, 0.6018, 0.7986);
-          vec2 uvA = vWaterWorld.xz / 3.0;
-          vec2 uvB = (ROT37 * vWaterWorld.xz) / 1.13;
-          vec2 slopeA = texture2D(uWaveAtlas, uvA).rg;
-          vec2 slopeB = ROT37 * texture2D(uWaveAtlas, uvB).rg;
-          vec2 slope = slopeA + slopeB * 0.55;
+          vec2 slope = vec2(0.0);
+          if (uHasReflect > 0.5 || uHasRefract > 0.5) {
+            vec2 uvA = vWaterWorld.xz / 3.0;
+            vec2 uvB = (ROT37 * vWaterWorld.xz) / 1.13;
+            vec2 slopeA = texture2D(uWaveAtlas, uvA).rg;
+            vec2 slopeB = ROT37 * texture2D(uWaveAtlas, uvB).rg;
+            slope = slopeA + slopeB * 0.55;
+          } else {
+            vec2 wp = vWaterWorld.xz;
+            float wt = uWaterTime;
+            slope += vec2(1.4, 0.9) * cos(dot(wp, vec2(2.6, 1.7)) - wt * 2.1) * 0.036;
+            slope += vec2(-1.1, 1.6) * cos(dot(wp, vec2(-2.1, 3.1)) - wt * 2.5 + 1.4) * 0.030;
+            slope += vec2(2.2, -1.5) * cos(dot(wp, vec2(4.4, -3.0)) - wt * 3.2 + 2.7) * 0.020;
+            slope += vec2(-1.8, -2.1) * cos(dot(wp, vec2(-3.7, -4.3)) - wt * 3.7 + 4.1) * 0.016;
+          }
 
           // Physical 1.2 cm wall meniscus curving up sharply where water contacts concrete walls
           ${pitSides.map(([x,z,len,rot]) => {
@@ -452,15 +475,15 @@ export function transportFixtures(scene: T.Scene, level: Chamber, assets: Assets
           }
 
           // Reconstructed 3D underwater hit + lively liquid Snell refraction + RGB chromatic dispersion + smooth caustics
-          vec3 body = vec3(0.015, 0.032, 0.036);
+          vec3 body = vec3(0.025, 0.095, 0.115);
           float hasRefr = 0.0;
           if (uHasRefract > 0.5 && vRefractClip.w > 0.001) {
             vec2 refrBase = clamp(vRefractClip.xy / vRefractClip.w * 0.5 + 0.5, vec2(0.002), vec2(0.998));
-            // Lively refraction normal so submerged floodlights & pipes visibly ripple and bend
-            vec3 refrN = normalize(vec3(-slope.x * 2.1, 1.0, -slope.y * 2.1));
+            // Stable physical refraction normal so submerged floodlights & pipes ripple smoothly without swimming
+            vec3 refrN = normalize(vec3(-slope.x * 1.45, 1.0, -slope.y * 1.45));
             if (dot(-V, refrN) > -0.02) refrN = vec3(0.0, 1.0, 0.0);
             vec3 bentRay = refract(-V, refrN, 1.0 / 1.333);
-            float travel = uBasinDepth / max(0.32, -bentRay.y);
+            float travel = min(uBasinDepth, 2.2) / max(0.38, -bentRay.y);
             vec4 projHit = uRefractMatrix * vec4(vWaterWorld + bentRay * travel, 1.0);
             vec2 ruv = clamp(projHit.xy / max(projHit.w, 1e-4) * 0.5 + 0.5, vec2(0.002), vec2(0.998));
             float rawDepth = texture2D(uWaterDepthTex, ruv).r;
@@ -492,16 +515,24 @@ export function transportFixtures(scene: T.Scene, level: Chamber, assets: Assets
             Lb *= caustic;
 
             // Physical Beer-Lambert absorption + subtle industrial water in-scattering
-            vec3 sigA = vec3(0.42, 0.10, 0.075);
-            vec3 sigS = vec3(0.035, 0.065, 0.072);
+            vec3 sigA = vec3(0.46, 0.125, 0.092);
+            vec3 sigS = vec3(0.035, 0.068, 0.078);
             vec3 ext = sigA + sigS;
-            vec3 ambient = vec3(0.048, 0.072, 0.078);
-            body = Lb * exp(-ext * (path + dBelow)) + ambient * (sigS / ext) * (1.0 - exp(-ext * path));
+            vec3 ambient = vec3(0.042, 0.086, 0.098);
+            body = Lb * exp(-ext * (path + dBelow * 0.7)) + ambient * (sigS / ext) * (1.0 - exp(-ext * path));
             hasRefr = 1.0;
+          } else {
+            // Medium/Low tier translucent water fallback: animated specular glints + cool Fresnel over real submerged basin
+            vec3 L = normalize(vec3(0.28, 0.92, 0.24));
+            vec3 H = normalize(L + V);
+            float spec = pow(max(dot(wN, H), 0.0), 84.0) * 1.15 + pow(max(dot(wN, H), 0.0), 16.0) * 0.16;
+            float shimmer = 0.5 + 0.5 * sin(vWaterWorld.x * 3.8 + vWaterWorld.z * 2.9 - uWaterTime * 1.8);
+            body = vec3(0.024, 0.088, 0.108) * (0.85 + 0.30 * shimmer);
+            refl = outgoingLight + vec3(0.26, 0.48, 0.56) * (0.28 + 0.55 * F) + vec3(0.85, 0.96, 1.0) * spec;
           }
 
-          outgoingLight = mix(body, refl, F);
-          diffuseColor.a = hasRefr > 0.5 ? 1.0 : clamp(0.46 + 0.52 * F, 0.0, 0.98);
+          outgoingLight = hasRefr > 0.5 ? mix(body, refl, F) : mix(body, refl, clamp(0.18 + 0.78 * F, 0.0, 0.94));
+          diffuseColor.a = hasRefr > 0.5 ? 1.0 : clamp(0.60 + 0.24 * F, 0.60, 0.84);
           #include <opaque_fragment>
           `,
         )
@@ -546,6 +577,7 @@ export function transportFixtures(scene: T.Scene, level: Chamber, assets: Assets
       const material = new T.MeshPhysicalMaterial({
         color: 0xb6f5ff, roughness: .105, transmission: .86, thickness: .19,
         ior: 1.39, clearcoat: .85, clearcoatRoughness: .09,
+        polygonOffset: true, polygonOffsetFactor: -(1 + i * 0.5), polygonOffsetUnits: -(1 + i),
       })
       material.onBeforeCompile = shader => {
         shader.uniforms.bridgeTime = bridgeTime
@@ -749,6 +781,7 @@ export function transportFixtures(scene: T.Scene, level: Chamber, assets: Assets
       mesh.quaternion.copy(rotation)
       mesh.position.copy(start)
       mesh.translateZ(length / 2)
+      mesh.translateY(i * 0.0025)
       if (spill && i === 0) {
         spill.intensity = 12
         spill.position.copy(end).lerp(start,.035).y += .26

@@ -76,6 +76,7 @@ export interface CubeSpec {
   initial?: Point
   spawn: Point
   size: number
+  dropInterval?: number
   dropper?: Point
 }
 export interface ButtonSpec {

@@ -264,6 +264,7 @@ export function floorReflection(scene: T.Scene, level: Chamber) {
       }
     },
     render(renderer: T.WebGLRenderer, eye: T.PerspectiveCamera, now: number, hz: number, sceneDirty = true) {
+      eye.updateMatrixWorld()
       const { x, y, z } = eye.position
       const waterY = waterSurfaces.length ? waterSurfaces[0].y : -Infinity
       const hasWater = waterSurfaces.length > 0 && y > waterY + 0.05
@@ -291,17 +292,22 @@ export function floorReflection(scene: T.Scene, level: Chamber) {
       const hasDeck = Number.isFinite(top)
       if (!hasDeck && !hasWater) return
       const camStill =
-        eye.position.distanceToSquared(lastEyePos) < 1e-5 &&
-        Math.abs(eye.quaternion.dot(lastEyeQuat)) > 0.99999
+        eye.position.distanceToSquared(lastEyePos) < 1e-6 &&
+        Math.abs(eye.quaternion.dot(lastEyeQuat)) > 0.999998
       const minInterval = !sceneDirty && camStill ? 250 : 1000 / hz - 0.5
-      if (waterInitialized && top === lastTop && now - lastUpdate < minInterval) {
+      const dueForMirror = !waterInitialized || top !== lastTop || now - lastUpdate >= minInterval
+      // Always refresh water refraction on moving frames in exact sync with eye to prevent swimming/lag
+      const needRefractNow = hasWater && (!waterInitialized || !camStill || dueForMirror)
+      if (!dueForMirror && !needRefractNow) {
         if (hasDeck) show(top)
         return
       }
       lastEyePos.copy(eye.position)
       lastEyeQuat.copy(eye.quaternion)
-      lastTop = top
-      lastUpdate = now
+      if (dueForMirror) {
+        lastTop = top
+        lastUpdate = now
+      }
       const previous = renderer.getRenderTarget()
       const { autoUpdate, needsUpdate } = renderer.shadowMap
       renderer.shadowMap.autoUpdate = renderer.shadowMap.needsUpdate = false
@@ -321,7 +327,7 @@ export function floorReflection(scene: T.Scene, level: Chamber) {
       }
       try {
         for (const part of shell) part.mesh.material = part.reflection
-        if (hasDeck && setupMirror(top, .014)) {
+        if (dueForMirror && hasDeck && setupMirror(top, .014)) {
           uniforms.polishedMatrix.value.multiplyMatrices(mirror.projectionMatrix, mirror.matrixWorldInverse)
           renderer.setRenderTarget(target)
           renderer.render(scene, mirror)
@@ -335,10 +341,8 @@ export function floorReflection(scene: T.Scene, level: Chamber) {
           quad.render(renderer)
         }
         if (hasWater) {
-          const doBoth = !waterInitialized || camStill
-          const doReflect = doBoth || (waterFrame % 2 === 0)
-          const doRefract = doBoth || (waterFrame % 2 === 1)
-          waterFrame++
+          const doReflect = dueForMirror
+          const doRefract = needRefractNow
           for (const ws of waterSurfaces) ws.mesh.visible = false
           if (doReflect && setupMirror(waterY, .006)) {
             renderer.setRenderTarget(waterTarget)

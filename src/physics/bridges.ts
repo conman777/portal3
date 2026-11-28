@@ -14,6 +14,7 @@ export interface BridgeSegment {
 
 export class Bridges {
   readonly segments: BridgeSegment[] = []
+  readonly traversed = new Set<Gate>()
   private colliders = new Set<number>()
   private powered: boolean[] = []
   private lastPair?: [Gate | null, Gate | null]
@@ -41,6 +42,7 @@ export class Bridges {
     this.lastPair = [blue, red]
     for (const handle of this.colliders) this.world.removeCollider(this.world.getCollider(handle), true)
     this.colliders.clear()
+    this.traversed.clear()
     this.segments.length = 0
     for (const [i, emitter] of this.emitters.entries()) {
       if (!this.powered[i]) continue
@@ -82,6 +84,8 @@ export class Bridges {
               inOpening(end, g, 0, 0),
           )
         if (!entry || !blue || !red) break
+        this.traversed.add(entry)
+        this.traversed.add(entry === blue ? red : blue)
         const matrix = transfer(entry, entry === blue ? red : blue)
         forward.transformDirection(matrix)
         up.transformDirection(matrix)

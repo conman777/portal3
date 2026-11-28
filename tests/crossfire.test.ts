@@ -327,6 +327,11 @@ it('lets a held prism intercept an incoming beam behind its carrier', () => {
   expect(sim.held).toBe(true)
   expect(sim.buttons.get('socket')).toBe(true)
   expect(sim.laserBurn).toBe(0)
+  const raised = v(0,.65,1).normalize()
+  settle(raised, .5)
+  expect(sim.laserSegments).toHaveLength(2)
+  const reflected = sim.laserSegments[1]
+  expect(reflected.end.clone().sub(reflected.start).normalize().y).toBeGreaterThan(.45)
   settle(v(1,0,0), .5)
   expect(sim.buttons.get('socket')).toBe(false)
   expect(sim.laserBurn).toBeGreaterThan(0)

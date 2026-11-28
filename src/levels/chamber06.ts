@@ -51,7 +51,7 @@ export const chamber06: Chamber = {
   fizzlers: [{ id: 'grill', center: [12,4.7,7], size: [.12,12.6,14], disabledBy: ['R_FIZZ','B_WEST'],
     wires: [
       { buttonId: 'R_FIZZ', points: [[5.8,5.4,.07],[12,5.4,.07]] },
-      { buttonId: 'B_WEST', points: [[7,.03,4.8],[12,.03,4.8],[12,-1.22,4.8],[12,-1.22,.12]] },
+      { buttonId: 'B_WEST', points: [[7,.03,6.5],[8.7,.03,6.5],[8.7,.03,.07],[8.7,1.1,.07],[12,1.1,.07]] },
     ] }],
   doors: [
     { ...shell.doors[0], requiredButtons: ['R_EAST','R_EXIT'], wires: [

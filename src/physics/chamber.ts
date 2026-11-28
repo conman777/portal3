@@ -76,6 +76,7 @@ export interface Input {
   jump: boolean
 }
 interface CubeState {
+  releaseDelay?: number
   dropAge: number
   spec: CubeSpec
   body: R.RigidBody
@@ -540,6 +541,7 @@ export class ChamberPhysics {
     this.heldCube = null
     this.heldAcross = null
   }
+  private litPrismHeight?: number
   private carry(look: Vector3) {
     const half = this.heldCube!.spec.size / 2
     const right = new Vector3(-look.z, 0, look.x).normalize()
@@ -609,6 +611,7 @@ export class ChamberPhysics {
         if (this.heldAcross) p.applyMatrix4(transfer(partner(this.heldAcross), this.heldAcross))
       }
     }
+    if (this.litPrismHeight !== undefined && !portal && !this.heldAcross) p.y = this.litPrismHeight
     const velocity = vec(this.cube.linvel())
     const acceleration = p
       .sub(vec(this.cube.translation()))
@@ -656,6 +659,12 @@ export class ChamberPhysics {
     for (const [id, bit] of this.wallBits) this.wallColliders.get(id)?.setCollisionGroups(groups(bit))
     this.hosts = [blue, red]
   }
+  private transitMargins(collider: R.Collider, gate: Gate) {
+    const margins = openingMargins(collider, gate)
+    if (collider.handle === this.capsule.handle && gate.panel.up[1] === 1 && this.bridges.traversed.has(gate))
+      margins[1] = -0.35
+    return margins
+  }
   private mask(p: Vector3, collider: R.Collider, velocity: Vector3) {
     let mask = ALL
     const { blue, red } = this.gates
@@ -684,7 +693,7 @@ export class ChamberPhysics {
             time = 2 * travel / (Math.sqrt(speed * speed + 2 * gravity * travel) - speed)
         }
         const crossingPoint = time ? _maskCross.copy(p).addScaledVector(velocity, time) : p
-        const [mx, my] = openingMargins(collider, g)
+        const [mx, my] = this.transitMargins(collider, g)
         if (inOpening(crossingPoint, g, mx, my))
           mask &= ~this.wallBits.get(g.panel.wall)!
       }
@@ -710,7 +719,7 @@ export class ChamberPhysics {
       // opening from its rim must still produce a downward crossing.
       if (feetFirst && start.y <= entry.center.y && start.y >= entry.center.y - 0.03 && end.y < start.y)
         start.y = entry.center.y + 1e-6
-      if (!crossed(start, end, entry, ...openingMargins(body.collider(0), entry))) continue
+      if (!crossed(start, end, entry, ...this.transitMargins(body.collider(0), entry))) continue
       after.copy(end)
       if (feetFirst) {
         const impact = distance(start, entry) / (distance(start, entry) - distance(end, entry))
@@ -786,6 +795,7 @@ export class ChamberPhysics {
     return nearestId !== undefined ? { id: nearestId, range: nearestRange } : undefined
   }
   private traceLasers() {
+    this.litPrismHeight = undefined
     this.laserSegments.length = 0
     const sockets = this.level.receptacles ?? []
     for (const socket of sockets) this.buttons.set(socket.id, false)
@@ -847,6 +857,7 @@ export class ChamberPhysics {
         const prism = this.cubes.find(c => c.collider.handle === hit.collider.handle && c.spec.kind === 'prism')
         if (prism) {
           const pt = prism.body.translation()
+          if (prism === this.heldCube) this.litPrismHeight = start.y + direction.y * range
           end.set(pt.x, pt.y, pt.z)
           pushSeg(start, end, false)
           start.copy(end)
@@ -925,7 +936,9 @@ export class ChamberPhysics {
     cube.body.setRotation(upright,true)
     cube.body.setLinvel(zero,true)
     cube.body.setAngvel(zero,true)
-    cube.dropAge = 0
+    cube.releaseDelay = Math.max(0, (cube.spec.dropInterval ?? 0) - cube.dropAge)
+    cube.dropAge = cube.releaseDelay ? Infinity : 0
+    cube.body.setEnabled(!cube.releaseDelay)
     cube.previous.copy(cube.body.translation())
     cube.rotation.copy(upright)
   }
@@ -951,7 +964,17 @@ export class ChamberPhysics {
     this.doorsDirty = false
     this.alignedLaunch = false
     this.playerReset = false
-    for (const cube of this.cubes) cube.dropAge += STEP
+    for (const cube of this.cubes) {
+      cube.dropAge += STEP
+      if (cube.releaseDelay) {
+        cube.releaseDelay = Math.max(0, cube.releaseDelay - STEP)
+        if (cube.releaseDelay < 1e-9) {
+          cube.releaseDelay = 0
+          cube.dropAge = 0
+          cube.body.setEnabled(true)
+        }
+      }
+    }
     this.fizzles.length = 0
     this.splashes.length = 0
     this.launchPlates(input.move)

@@ -29,7 +29,7 @@ export const chamber04: Chamber = {
   panels: [
     panel('P_BRIDGE_SRC', 'observatory', [3, 3.18, 0], [0, 0, 1], [1, 0, 0]),
     panel('P_SPAN_LOW', 'left', [0, 3.18, 6], [1, 0, 0], [0, 0, -1]),
-    panel('P_SPAN_HIGH', 'south', [19.25, 5.19, 12], [0, 0, -1], [-1, 0, 0]),
+    panel('P_SPAN_HIGH', 'south', [19.25, 5.12, 12], [0, 0, -1], [-1, 0, 0]),
   ],
   bridges: [
     {
@@ -42,7 +42,7 @@ export const chamber04: Chamber = {
     },
   ],
   hazards: [{ min: [6, -1, 0], max: [16, 0.06, 12] }],
-  cubes: [{ id: 'ballast-cube', spawn: [11, 9.5, 6], dropper: [11, 11, 6], size: 0.85 }],
+  cubes: [{ id: 'ballast-cube', dropInterval: 4, spawn: [11, 9.5, 6], dropper: [11, 11, 6], size: 0.85 }],
   buttons: [{ id: 'ballast', center: [18.7, 4.6, 1.45], radius: 0.9 }],
   fizzlers: [],
   annotations: [

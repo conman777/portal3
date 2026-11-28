@@ -67,15 +67,17 @@ export function makeAtmosphere(scene: T.Scene, level: Chamber, desktop: boolean,
     const material = new T.ShaderMaterial({
       transparent: true, depthWrite: false, side: T.DoubleSide, forceSinglePass: true,
       uniforms: { time: clock },
-      vertexShader: `varying vec2 plumeUv; varying vec3 eye, face;
+      vertexShader: `attribute float ceilingY; varying vec2 plumeUv; varying vec3 eye, face; varying float ceilGap;
         void main(){
           plumeUv = uv;
-          vec4 p = modelViewMatrix * vec4(position, 1.);
+          vec4 w = modelMatrix * vec4(position, 1.);
+          ceilGap = ceilingY - w.y;
+          vec4 p = viewMatrix * w;
           eye = -p.xyz;
           face = normalMatrix * normal;
           gl_Position = projectionMatrix * p;
         }`,
-      fragmentShader: `uniform float time; varying vec2 plumeUv; varying vec3 eye, face;
+      fragmentShader: `uniform float time; varying vec2 plumeUv; varying vec3 eye, face; varying float ceilGap;
         float hash2(vec2 p){
           p=fract(p*vec2(123.34,456.21));
           p+=dot(p,p+45.32);
@@ -101,7 +103,8 @@ export function makeAtmosphere(scene: T.Scene, level: Chamber, desktop: boolean,
           float vapor = fbm(flow + vec2(2.1 * curl, -.65 * curl));
           float across = abs(2. * plumeUv.x - 1. + (curl - .5) * .42);
           float envelope = (1. - smoothstep(.32, .95, across))
-                         * smoothstep(0., .045, plumeUv.y) * (1. - smoothstep(.28, 1., plumeUv.y));
+                         * smoothstep(0., .045, plumeUv.y) * (1. - smoothstep(.28, 1., plumeUv.y))
+                         * smoothstep(.02, .34, ceilGap);
           float facing = abs(dot(normalize(eye), normalize(face)));
           gl_FragColor = vec4(.72, .80, .83, .21 * envelope * facing * smoothstep(.14,.70,vapor));
           #include <tonemapping_fragment>
@@ -111,22 +114,39 @@ export function makeAtmosphere(scene: T.Scene, level: Chamber, desktop: boolean,
     for (const sign of [-1, 1]) {
       const jamb = bay.x + sign * bay.width / 2
       const outer = window.center[0] + sign * window.size[0] / 2
+      const ventX = (outer + jamb) / 2
       const ventWidth = Math.min(.90, Math.abs(outer - jamb) * .55)
+      // Find lowest ceiling/overhanging deck directly above this vent so steam never pierces it
+      let ceilingY = h
+      for (const wall of level.walls) {
+        if (wall.rotation) continue
+        const [wx, wy, wz] = wall.center, [wsx, wsy, wsz] = wall.size
+        const bottomY = wy - wsy / 2
+        if (bottomY <= bay.y - 0.08) continue
+        if (Math.abs(ventX - wx) <= wsx / 2 + ventWidth * 0.65 && wz - wsz / 2 <= 1.35 && wz + wsz / 2 >= -0.2) {
+          ceilingY = Math.min(ceilingY, bottomY)
+        }
+      }
+      const clearance = Math.max(0.16, ceilingY - bay.y - 0.05)
+      const maxRise = Math.min(1.5, Math.max(0.10, clearance * 0.78))
+      const spreadScale = Math.min(1.0, clearance / 0.85)
       for (let i = 0; i < 3; i++) {
         const geo = new T.PlaneGeometry(1, 1, 1, 12)
         const positions = geo.attributes.position, uv = geo.attributes.uv
         const angle = (i - 1) * Math.PI / 3
+        const ceilAttr = new Float32Array(positions.count).fill(ceilingY)
         for (let j = 0; j < positions.count; j++) {
           const t = uv.getY(j), across = (uv.getX(j) - .5) * (1 + t * .85)
-          const spread = across * Math.sin(angle) * .28
+          const spread = across * Math.sin(angle) * .28 * spreadScale
           positions.setXYZ(j,
             across * Math.cos(angle) * ventWidth + sign * .12 * t * t,
-            1.5 * t * t + spread,
+            Math.min(clearance, maxRise * t * t + spread),
             1.12 * t - 1.4 * t * spread)
         }
+        geo.setAttribute('ceilingY', new T.BufferAttribute(ceilAttr, 1))
         geo.computeVertexNormals()
         const sheet = new T.Mesh(geo, material)
-        sheet.position.set((outer + jamb) / 2, bay.y, .015)
+        sheet.position.set(ventX, bay.y, .015)
         steam.add(sheet)
       }
     }

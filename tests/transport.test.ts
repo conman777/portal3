@@ -2,6 +2,7 @@ import R from '@dimforge/rapier3d-compat'
 import { Vector3 } from 'three'
 import { afterEach, beforeAll, expect, it } from 'vitest'
 import { chamber04 } from '../src/levels/chamber04'
+import { chamber06 } from '../src/levels/chamber06'
 import { chamber05 } from '../src/levels/chamber05'
 import { ChamberPhysics, SPRINT_SPEED, STEP } from '../src/physics/chamber'
 import type { ColorKey } from '../src/portal/math'
@@ -238,4 +239,29 @@ it('supplies the first cube on the floor and releases a lost replacement from th
   sim.cube.setTranslation(v(5,-2,7),true)
   ticks(1)
   expect(v().copy(sim.cube.translation()).toArray()).toEqual(chamber05.cubes[0].spawn.map(n => expect.closeTo(n)))
+})
+
+it.each([chamber04, chamber06])('walks through the active bridge portal in $number', level => {
+  sim = new ChamberPhysics(level)
+  const source = level.panels.find(p => p.id === 'P_BRIDGE_SRC')!
+  const exit = level.panels.find(p => p.id === (level === chamber04 ? 'P_SPAN_LOW' : 'P_HIGH_SHELF'))!
+  sim.gates.blue = { panel: source, center: v(...source.origin) }
+  sim.gates.red = { panel: exit, center: v(...exit.origin) }
+  const [x, y] = level.bridges![0].origin
+  sim.player.setTranslation(v(x, y + .97, 2), true)
+  for (let i = 0; i < 150; i++) {
+    if (sim.step({ move: v(0, 0, -4), look: v(0, 0, -1), jump: false })) {
+      expect(sim.player.translation().z).toBeCloseTo(exit.origin[2], 1)
+      return
+    }
+  }
+  throw Error('Player stopped before crossing the projector portal')
+})
+
+it('blocks a shot at the cage ceiling through the east pane', () => {
+  sim = new ChamberPhysics(chamber05)
+  sim.player.setTranslation(v(17, 3, 3), true)
+  const direction = v(10, 14, 3).sub(sim.eye()).normalize()
+  expect(sim.shoot('red', direction)).toBe(false)
+  expect(sim.shotPoint.x).toBeCloseTo(12.16, 2)
 })
