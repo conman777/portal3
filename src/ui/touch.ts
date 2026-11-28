@@ -23,7 +23,13 @@ export interface TouchCallbacks {
 
 export function isTouchCapable() {
   if (typeof window === 'undefined') return false
-  return window.matchMedia?.('(pointer: coarse)').matches || navigator.maxTouchPoints > 0
+  const coarse = window.matchMedia?.('(pointer: coarse)').matches ?? false
+  const noHover = window.matchMedia?.('(hover: none)').matches ?? false
+  const hasFine = window.matchMedia?.('(any-pointer: fine)').matches ?? false
+  // Only default to mobile touch controls when primary input is coarse/touch without a desktop mouse.
+  // Desktop browsers (e.g. Firefox on touch-capable laptops/monitors) often report maxTouchPoints > 0;
+  // real finger taps still switch to touch mode via the touchstart listener in main.ts.
+  return coarse && (noHover || !hasFine)
 }
 
 export function computeStickVector(dx: number, dy: number, maxRadius: number) {

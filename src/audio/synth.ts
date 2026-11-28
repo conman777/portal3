@@ -170,7 +170,11 @@ function loadBuffer(engine: SharedEngine, name: string): Promise<AudioBuffer | n
   if (cached) return Promise.resolve(cached)
   const inflight = engine.loading.get(name)
   if (inflight) return inflight
-  const promise = fetch(name === 'drop' ? new URL('./cube-release.wav', import.meta.url) : `/assets/sfx/${name}.m4a`)
+  const promise = fetch(
+    name === 'drop'
+      ? new URL('./cube-release.wav', import.meta.url)
+      : `${import.meta.env.BASE_URL}assets/sfx/${name}.m4a`,
+  )
     .then((res) => (res.ok ? res.arrayBuffer() : null))
     .then((raw) => (raw ? engine.ctx.decodeAudioData(raw) : null))
     .then((buf) => {
