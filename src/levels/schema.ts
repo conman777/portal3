@@ -34,7 +34,7 @@ export interface LaserReceptacleSpec {
   normal: Point
   radius: number
 }
-export type CircuitWire = { buttonId: string; points: Point[] }
+export type CircuitWire = { buttonId: string; points: Point[]; indicatorNormal?: Point }
 export interface LaserRelaySpec {
   /** Retain the first beam contact until the chamber is reset. */
   latched?: boolean
