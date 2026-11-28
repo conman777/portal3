@@ -533,6 +533,110 @@ function createPerimeterGlass(level: Chamber, shellRoot: T.Object3D, style: Glas
   }
 }
 
+/** Paint a weathered limestone & creeping-ivy courtyard wall texture (for enclosed Ch 04 garden). */
+function makeCourtyardWallTexture(seed = 408): T.CanvasTexture {
+  const rng = seededRandom(seed)
+  const cv = document.createElement('canvas')
+  cv.width = cv.height = 512
+  const c = cv.getContext('2d')!
+  c.fillStyle = '#9e9585'
+  c.fillRect(0, 0, 512, 512)
+
+  // Ashlar limestone masonry blocks with warm variation
+  const rows = 8
+  const rowH = 512 / rows
+  for (let r = 0; r < rows; r++) {
+    const offset = (r % 2) * 64
+    for (let col = -1; col < 5; col++) {
+      const x = col * 128 + offset
+      const y = r * rowH
+      const shade = Math.floor(142 + rng() * 30)
+      c.fillStyle = `rgb(${shade + 10}, ${shade + 2}, ${shade - 12})`
+      c.fillRect(x + 2, y + 2, 124, rowH - 4)
+      // Subtle weathered mortar shadow
+      c.strokeStyle = 'rgba(62, 56, 48, 0.42)'
+      c.lineWidth = 3
+      c.strokeRect(x + 1.5, y + 1.5, 125, rowH - 3)
+    }
+  }
+
+  // Mossy damp weathering near base + trailing ivy leaves climbing the masonry
+  const mossGrad = c.createLinearGradient(0, 512, 0, 260)
+  mossGrad.addColorStop(0, 'rgba(42, 72, 34, 0.58)')
+  mossGrad.addColorStop(1, 'rgba(42, 72, 34, 0.0)')
+  c.fillStyle = mossGrad
+  c.fillRect(0, 260, 512, 252)
+
+  const ivyCols = ['#265024', '#33662c', '#457c35', '#1e421d']
+  for (let s = 0; s < 7; s++) {
+    let vx = 40 + s * 72 + (rng() - 0.5) * 28
+    for (let y = 510; y > 60 + rng() * 140; y -= 14) {
+      vx += (rng() - 0.5) * 16
+      for (let l = 0; l < 3; l++) {
+        c.fillStyle = ivyCols[Math.floor(rng() * ivyCols.length)]
+        c.beginPath()
+        c.ellipse(vx + (rng() - 0.5) * 24, y + (rng() - 0.5) * 12, 9 + rng() * 6, 5 + rng() * 4, rng() * Math.PI, 0, Math.PI * 2)
+        c.fill()
+      }
+    }
+  }
+
+  const tex = new T.CanvasTexture(cv)
+  tex.wrapS = tex.wrapT = T.RepeatWrapping
+  tex.repeat.set(4, 2)
+  tex.colorSpace = T.SRGBColorSpace
+  return tex
+}
+
+/** Paint a towering mossy volcanic cliff / rainforest canyon wall texture (for enclosed Ch 07 jungle). */
+function makeJungleCliffTexture(seed = 708): T.CanvasTexture {
+  const rng = seededRandom(seed)
+  const cv = document.createElement('canvas')
+  cv.width = cv.height = 512
+  const c = cv.getContext('2d')!
+  c.fillStyle = '#243028'
+  c.fillRect(0, 0, 512, 512)
+
+  // Stratified dark basalt & mossy cliff ledges
+  for (let i = 0; i < 160; i++) {
+    const x = rng() * 512
+    const y = rng() * 512
+    const w = 36 + rng() * 110
+    const h = 14 + rng() * 42
+    const g = Math.floor(34 + rng() * 28)
+    c.fillStyle = `rgba(${g - 4}, ${g + 6}, ${g}, 0.65)`
+    c.fillRect(x - w * 0.5, y - h * 0.5, w, h)
+  }
+
+  // Thick emerald moss drapes & wet vertical rock streaks
+  const mossCols = ['rgba(28, 76, 36, 0.52)', 'rgba(42, 98, 44, 0.45)', 'rgba(18, 52, 28, 0.55)']
+  for (let i = 0; i < 120; i++) {
+    const x = rng() * 512
+    const y = rng() * 512
+    c.fillStyle = mossCols[Math.floor(rng() * mossCols.length)]
+    c.beginPath()
+    c.ellipse(x, y, 24 + rng() * 48, 12 + rng() * 34, (rng() - 0.5) * 0.5, 0, Math.PI * 2)
+    c.fill()
+  }
+
+  // Wet dark vertical seepage lines
+  c.strokeStyle = 'rgba(10, 18, 14, 0.45)'
+  for (let i = 0; i < 40; i++) {
+    const x = rng() * 512
+    c.lineWidth = 2 + rng() * 5
+    c.beginPath()
+    c.moveTo(x, 0)
+    c.lineTo(x + (rng() - 0.5) * 18, 512)
+    c.stroke()
+  }
+
+  const tex = new T.CanvasTexture(cv)
+  tex.wrapS = tex.wrapT = T.RepeatWrapping
+  tex.repeat.set(5, 2.5)
+  tex.colorSpace = T.SRGBColorSpace
+  return tex
+}
+
 /** Build 4 exterior ground planes strictly OUTSIDE [x0,x1] x [z0,z1] so terrain never slices through interior water pits. */
 function buildExteriorGround(
   level: Chamber,
@@ -689,8 +793,31 @@ export function buildGardenConservatory(scene: T.Scene, level: Chamber, shellRoo
     404,
   )
   const groundMat = new T.MeshStandardMaterial({ map: turfTex, roughness: 0.92, metalness: 0.0 })
-  const ground = buildExteriorGround(level, floorY, groundMat)
+  const ground = buildExteriorGround(level, floorY, groundMat, 16)
   root.add(ground.group)
+
+  // Enclosed Botanical Courtyard Walls (13.5 m tall ivy-draped limestone + arched colonnade + skylight ribs)
+  // Completely eliminates any bare/empty horizon while keeping warm golden sky overhead!
+  const wallTex = makeCourtyardWallTexture(408)
+  const wallMat = new T.MeshStandardMaterial({ map: wallTex, roughness: 0.88, metalness: 0.02 })
+  const encPad = 12.5
+  const encH = 14.5
+  const encY = floorY + encH * 0.5
+  const encW = x1 - x0 + encPad * 2
+  const encD = z1 - z0 + encPad * 2
+  const encGeos: T.BufferGeometry[] = []
+  const addWall = (w: number, h: number, x: number, z: number, ry: number) => {
+    const g = new T.PlaneGeometry(w, h)
+    encGeos.push(g)
+    const m = new T.Mesh(g, wallMat)
+    m.position.set(x, encY, z)
+    m.rotation.y = ry
+    root.add(m)
+  }
+  addWall(encW, encH, cx, z1 + encPad, Math.PI) // South courtyard wall
+  addWall(encW, encH, cx, z0 - encPad, 0)       // North courtyard wall
+  addWall(encD, encH, x1 + encPad, cz, -Math.PI / 2) // East courtyard wall
+  addWall(encD, encH, x0 - encPad, cz, Math.PI / 2)  // West courtyard wall
 
   // Sunlit exterior garden reflecting pond outside the south-east glass
   const pondMat = new T.MeshPhysicalMaterial({
@@ -755,8 +882,29 @@ export function buildGardenConservatory(scene: T.Scene, level: Chamber, shellRoo
     pushBox(hedgeMats, x0 - 1.65, floorY + 0.92, hz, 0.85, 0.72, 2.8)
   }
 
+  // Limestone pilasters, cornice coping & warm courtyard garden lanterns along the enclosing walls
+  const lanternMat = new T.MeshBasicMaterial({ color: new T.Color(2.4, 1.75, 0.85) })
+  const lanternMats: T.Matrix4[] = []
+  for (let px = x0 - encPad + 3.5; px <= x1 + encPad - 3.5; px += 5.2) {
+    pushBox(stoneMats, px, encY, z1 + encPad - 0.35, 0.85, encH, 0.7)
+    pushBox(stoneMats, px, encY, z0 - encPad + 0.35, 0.85, encH, 0.7)
+    pushBox(lanternMats, px, floorY + 3.6, z1 + encPad - 0.82, 0.28, 0.48, 0.28)
+    pushBox(lanternMats, px, floorY + 3.6, z0 - encPad + 0.82, 0.28, 0.48, 0.28)
+  }
+  for (let pz = z0 - encPad + 3.5; pz <= z1 + encPad - 3.5; pz += 5.2) {
+    pushBox(stoneMats, x1 + encPad - 0.35, encY, pz, 0.7, encH, 0.85)
+    pushBox(stoneMats, x0 - encPad + 0.35, encY, pz, 0.7, encH, 0.85)
+    pushBox(lanternMats, x1 + encPad - 0.82, floorY + 3.6, pz, 0.28, 0.48, 0.28)
+    pushBox(lanternMats, x0 - encPad + 0.82, floorY + 3.6, pz, 0.28, 0.48, 0.28)
+  }
+  // Upper stone cornice + conservatory skylight beams spanning overhead across the courtyard
+  pushBox(stoneMats, cx, floorY + encH - 0.3, z1 + encPad - 0.4, encW, 0.65, 0.9)
+  pushBox(stoneMats, cx, floorY + encH - 0.3, z0 - encPad + 0.4, encW, 0.65, 0.9)
+  pushBox(stoneMats, x1 + encPad - 0.4, floorY + encH - 0.3, cz, 0.9, 0.65, encD)
+  pushBox(stoneMats, x0 - encPad + 0.4, floorY + encH - 0.3, cz, 0.9, 0.65, encD)
+
   // Sculpted garden boulders nestled into the beds
-  const rockPts = exteriorRingPositions(level, 28, 2.2, 14.0, rng, true)
+  const rockPts = exteriorRingPositions(level, 28, 2.2, 10.5, rng, true)
   for (const pt of rockPts) {
     const r = 0.45 + rng() * 0.85
     dummy.position.set(pt.x, floorY + r * 0.32, pt.z)
@@ -767,6 +915,7 @@ export function buildGardenConservatory(scene: T.Scene, level: Chamber, shellRoo
   }
 
   root.add(makeInstanced(boxGeo, stoneMat, stoneMats))
+  root.add(makeInstanced(boxGeo, lanternMat, lanternMats))
   root.add(makeInstanced(boxGeo, hedgeMat, hedgeMats))
   root.add(makeInstanced(rockGeo, boulderMat, rockMats))
 
@@ -793,7 +942,8 @@ export function buildGardenConservatory(scene: T.Scene, level: Chamber, shellRoo
   const blossomCards: T.Matrix4[] = []
   const fernMats: T.Matrix4[] = []
 
-  const treeCoords = exteriorRingPositions(level, 32, 4.8, 18.5, rng, true)
+  // Keep all trees inside the enclosed courtyard (pad 4.6..10.4 m) for lush, intimate botanical density
+  const treeCoords = exteriorRingPositions(level, 36, 4.6, 10.4, rng, true)
   for (let i = 0; i < treeCoords.length; i++) {
     const { x, z } = treeCoords[i]
     // Skip right on top of the garden pond
@@ -934,6 +1084,10 @@ export function buildGardenConservatory(scene: T.Scene, level: Chamber, shellRoo
       turfTex.dispose()
       groundMat.dispose()
       ground.geometries.forEach((g) => g.dispose())
+      wallTex.dispose()
+      wallMat.dispose()
+      lanternMat.dispose()
+      encGeos.forEach((g) => g.dispose())
       pondMat.dispose()
       pondGeo.dispose()
       stoneMat.dispose()
@@ -1034,8 +1188,52 @@ export function buildJungleCanopy(scene: T.Scene, level: Chamber, shellRoot: T.O
     707,
   )
   const floorMat = new T.MeshStandardMaterial({ map: mossTex, roughness: 0.95, metalness: 0.0 })
-  const jungleFloor = buildExteriorGround(level, floorY, floorMat)
+  const jungleFloor = buildExteriorGround(level, floorY, floorMat, 18)
   root.add(jungleFloor.group)
+
+  // Enclosed Rainforest Gorge / Biodome Cliff Walls (24 m tall mossy volcanic cliffs + dark steel biodome ribs)
+  // Completely eliminates any exposed bare horizon while keeping humid sunlit canopy sky overhead!
+  const cliffTex = makeJungleCliffTexture(708)
+  const cliffMat = new T.MeshStandardMaterial({ map: cliffTex, roughness: 0.94, metalness: 0.02 })
+  const ribMat = new T.MeshStandardMaterial({ color: 0x1e2824, roughness: 0.55, metalness: 0.55 })
+  const encPad = 14.5
+  const encH = 24.0
+  const encY = floorY + encH * 0.5
+  const encW = x1 - x0 + encPad * 2
+  const encD = z1 - z0 + encPad * 2
+  const encGeos: T.BufferGeometry[] = []
+  const addCliff = (w: number, h: number, x: number, z: number, ry: number) => {
+    const g = new T.PlaneGeometry(w, h)
+    encGeos.push(g)
+    const m = new T.Mesh(g, cliffMat)
+    m.position.set(x, encY, z)
+    m.rotation.y = ry
+    root.add(m)
+  }
+  addCliff(encW, encH, cx, z1 + encPad, Math.PI)
+  addCliff(encW, encH, cx, z0 - encPad, 0)
+  addCliff(encD, encH, x1 + encPad, cz, -Math.PI / 2)
+  addCliff(encD, encH, x0 - encPad, cz, Math.PI / 2)
+
+  // Dark Aperture biodome structural ribs rising up the cliff faces
+  const ribGeo = new T.BoxGeometry(1, 1, 1)
+  const ribMats: T.Matrix4[] = []
+  const ribDummy = new T.Object3D()
+  const pushRib = (x: number, y: number, z: number, sx: number, sy: number, sz: number) => {
+    ribDummy.position.set(x, y, z)
+    ribDummy.scale.set(sx, sy, sz)
+    ribDummy.updateMatrix()
+    ribMats.push(ribDummy.matrix.clone())
+  }
+  for (let rx = x0 - encPad + 4; rx <= x1 + encPad - 4; rx += 7.5) {
+    pushRib(rx, encY, z1 + encPad - 0.35, 0.55, encH, 0.7)
+    pushRib(rx, encY, z0 - encPad + 0.35, 0.55, encH, 0.7)
+  }
+  for (let rz = z0 - encPad + 4; rz <= z1 + encPad - 4; rz += 7.5) {
+    pushRib(x1 + encPad - 0.35, encY, rz, 0.7, encH, 0.55)
+    pushRib(x0 - encPad + 0.35, encY, rz, 0.7, encH, 0.55)
+  }
+  root.add(makeInstanced(ribGeo, ribMat, ribMats))
 
   // 3. GPU-Instanced Rainforest Trees, Grounded Curved Palms, Undergrowth Ferns, Mossy Cliffs & Vines
   const windUniform = { value: 0 }
@@ -1070,8 +1268,8 @@ export function buildJungleCanopy(scene: T.Scene, level: Chamber, shellRoot: T.O
   const vineMats: T.Matrix4[] = []
   const rockMats: T.Matrix4[] = []
 
-  // Towering buttressed rainforest canopy trees (strict clearance pad >= 7.0 m)
-  const treeCoords = exteriorRingPositions(level, 32, 7.0, 21.5, rng, true)
+  // Towering buttressed rainforest canopy trees inside the enclosed gorge (pad 6.8..12.2 m)
+  const treeCoords = exteriorRingPositions(level, 38, 6.8, 12.2, rng, true)
   for (let i = 0; i < treeCoords.length; i++) {
     const { x, z } = treeCoords[i]
     const h = 14.5 + rng() * 10.5
@@ -1153,8 +1351,8 @@ export function buildJungleCanopy(scene: T.Scene, level: Chamber, shellRoot: T.O
     }
   }
 
-  // Mossy cliff boulders & rainforest rock outcrops
-  const rockCoords = exteriorRingPositions(level, 36, 2.2, 16.0, rng, true)
+  // Mossy cliff boulders & rainforest rock outcrops lining the gorge perimeter
+  const rockCoords = exteriorRingPositions(level, 48, 2.2, 13.0, rng, true)
   for (const pt of rockCoords) {
     const r = 0.9 + rng() * 1.9
     dummy.position.set(pt.x, floorY + r * 0.35, pt.z)
@@ -1257,6 +1455,11 @@ export function buildJungleCanopy(scene: T.Scene, level: Chamber, shellRoot: T.O
       mossTex.dispose()
       floorMat.dispose()
       jungleFloor.geometries.forEach((g) => g.dispose())
+      cliffTex.dispose()
+      cliffMat.dispose()
+      ribMat.dispose()
+      ribGeo.dispose()
+      encGeos.forEach((g) => g.dispose())
       barkMat.dispose()
       palmBarkMat.dispose()
       mossyRockMat.dispose()
