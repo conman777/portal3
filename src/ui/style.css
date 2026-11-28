@@ -2509,7 +2509,12 @@ canvas {
   }
 }
 
-/* Keep the completed four-track index and its launch controls in the desktop rail. */
+/* Give the fifth track a full row on desktop displays with room for the launch controls. */
+@media (min-width: 781px) and (min-height: 800px) {
+  .selector:has(.track-singularity) {
+    max-height: min(58vh, 610px);
+  }
+}
 @media (min-width: 781px) {
   .intro {
     overflow-y: auto;

@@ -251,8 +251,7 @@ it('keeps the seventeenth host solid and reassigns both wall bits on replace and
   }
   expect(membership('left')).toBe(2)
   expect(membership('right')).toBe(16)
-  sim.gates.blue = sim.gates.red = null
-  walk(STEP)
+  sim.clearPortals()
   expect(membership('right')).toBe(2)
 })
 

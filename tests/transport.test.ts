@@ -265,3 +265,25 @@ it('blocks a shot at the cage ceiling through the east pane', () => {
   expect(sim.shoot('red', direction)).toBe(false)
   expect(sim.shotPoint.x).toBeCloseTo(12.16, 2)
 })
+
+it('clears both endpoints and removes linked bridge and funnel segments immediately', () => {
+  const source = chamber04.bridges![0]
+  sim = new ChamberPhysics({
+    ...chamber04,
+    funnels: [{ id: 'test-flow', origin: source.origin, direction: source.direction, radius: 0.2 }],
+  })
+  shoot('blue', 'P_BRIDGE_SRC')
+  shoot('red', 'P_SPAN_LOW')
+  expect(sim.bridges.segments).toHaveLength(2)
+  expect(sim.funnels.segments).toHaveLength(2)
+  const tube = sim.funnels.segments[1]
+  const center = tube.start.clone().lerp(tube.end, 0.5)
+  sim.cube.setTranslation(center, true)
+  ticks(2)
+  expect(sim.cube.gravityScale()).toBe(0)
+  sim.clearPortals()
+  expect(sim.cube.gravityScale()).toBe(1)
+  expect(sim.gates).toEqual({ blue: null, red: null })
+  expect(sim.bridges.segments).toHaveLength(1)
+  expect(sim.funnels.segments).toHaveLength(1)
+})

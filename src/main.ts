@@ -956,8 +956,14 @@ async function start(level: Chamber, advanceToPlay = false, loaded?: Awaited<Ret
       }
       if (e.code === 'KeyX' && !e.repeat) {
         if (sim.gates.blue || sim.gates.red) {
-          sim.gates.blue = null
-          sim.gates.red = null
+          const wasHolding = sim.held
+          sim.clearPortals()
+          if (wasHolding && !sim.held) {
+            audio.ambience(true, false)
+            touch.setHeld(false)
+          }
+          sight.classList.remove('blue', 'red')
+          touch.setActivePortals(false, false)
           gateDisplay.visibility(sim.gates, null)
           shots.update(1)
           feedback('PORTALS CLEARED')

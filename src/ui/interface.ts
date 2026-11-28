@@ -41,7 +41,7 @@ const mechanic: Record<string, string> = {
   chamber19: 'Remote dead drop',
   chamber20: 'Reactor ascent',
   chamber21: 'Apex relay',
-  chamber22: 'Color lock',
+  chamber22: 'Escrow',
   chamber23: 'SR latch',
   chamber24: 'Dual slit',
   chamber25: 'Triple drop',
@@ -136,6 +136,7 @@ export function makeUI(l: Chamber) {
     lastWord = title.pop()
   const [width, height, depth] = l.room.max.map((v, i) => v - l.room.min[i])
   const index = chambers.indexOf(l) + 1,
+    cycle = String(index).padStart(2, '0'),
     total = String(chambers.length).padStart(2, '0')
   // Longest headline line drives the fluid display size so long titles never clip the rail.
   const lineLength = Math.max(title.join(' ').length, lastWord?.length ?? 0, 7)
@@ -172,7 +173,7 @@ export function makeUI(l: Chamber) {
   <header class="mast">
     <div class="brand">${aperture} APERTURE<span>LABORATORIES</span></div>
     <div class="mast-rule"></div><span class="division">Spatial research division</span>
-    <span class="mast-meta"><span class="mast-meta-text">Test cycle <b>${l.number}</b> / ${total}</span><span class="mast-meter" aria-hidden="true">${chambers
+    <span class="mast-meta"><span class="mast-meta-text">Test cycle <b>${cycle}</b> / ${total}</span><span class="mast-meter" aria-hidden="true">${chambers
       .map(
         (c) =>
           `<i data-track="${trackOf(c)}"${c.id === l.id ? ' data-now' : ''}${solved(c) ? ' data-done' : ''}></i>`,
@@ -190,7 +191,7 @@ export function makeUI(l: Chamber) {
             `<div class="track track-${t.key}" role="group" aria-label="${t.name} track, chambers ${range(t.list)}"><div class="track-head" aria-hidden="true"><span class="track-name">${t.name}</span><i>·</i><span class="track-range">${range(t.list)}</span><span class="track-rule"></span><span class="track-note">${t.note}</span></div><div class="track-cards">${t.list.map(card).join('')}</div></div>`,
         )
         .join('')}</nav>
-      <div class="kicker"><b></b> Test chamber <span class="grade" data-grade="${grade}">${pips(l)}${gradeLabel[grade]}</span><span class="kicker-count">${l.number} / ${total}</span></div>
+      <div class="kicker"><b></b> Test chamber <span class="grade" data-grade="${grade}">${pips(l)}${gradeLabel[grade]}</span><span class="kicker-count">${cycle} / ${total}</span></div>
       <h1 style="--len:${lineLength};--len-full:${Math.max(l.title.length, 4)}">${title.length ? title.join(' ') + '<br>' : ''}<em>${lastWord}</em><span>.</span></h1>
       <p class="brief">${l.brief ?? 'Reach the chamber exit.'}</p>
       <div class="actions"><button class="primary" id="enter">Enter chamber <span>↗</span></button><button class="secondary" id="plan"><span class="plan-label"><svg class="plan-glyph" viewBox="0 0 16 16" aria-hidden="true"><path d="M1.5 1.5h13v13h-13zM1.5 6h13M6 6v8.5M10 1.5V6"/></svg>View blueprint</span><kbd>Tab</kbd></button></div>

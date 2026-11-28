@@ -61,8 +61,7 @@ it.each(shotCorners)(
     for (let i = 0; i < 100 && sim.player.translation().y < 9; i++) tick(v(-4, 0, 0))
     expect(sim.player.translation().y).toBeGreaterThan(9)
     // Disconnect the ascent tube after the player emerges onto the lock deck.
-    sim.gates.blue = null
-    sim.gates.red = null
+    sim.clearPortals()
     walk(32, 11.5)
     walk(38, 11.5)
     expect(sim.complete).toBe(true)

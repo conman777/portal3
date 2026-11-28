@@ -43,8 +43,7 @@ it.each(shotCorners)(
     expect(sim.heldCube?.spec.id).toBe('relay-prism')
     walk(7.5, 12.5, aim)
     // Clear both portals after retrieval, as with the in-game X control.
-    sim.gates.blue = null
-    sim.gates.red = null
+    sim.clearPortals()
     walk(7.5, 10.8, east)
     walk(16.32, 10.8, east)
     const wing = v(1, 0, -0.22).normalize()

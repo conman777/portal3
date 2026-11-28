@@ -560,7 +560,7 @@ export function buildRoom(scene: T.Scene, l: Chamber, assets: Assets) {
   })
   // Animated Aperture Antlines: dotted cyan strips that surge with directional amber pulses when powered.
   const wires = [...l.doors, ...l.fizzlers, ...(l.bridges ?? []), ...(l.funnels ?? [])].flatMap((d) =>
-    (d.wires ?? []).map(({ points, buttonId }) => {
+    (d.wires ?? []).map(({ points, buttonId, indicatorNormal }) => {
       const antlineMat = new T.ShaderMaterial({
         uniforms: { time: { value: 0 }, power: { value: 0 } },
         vertexShader: `varying float along;
@@ -610,9 +610,13 @@ export function buildRoom(scene: T.Scene, l: Chamber, assets: Assets) {
       }
       const end = points.at(-1)
       let indicator: T.ShaderMaterial | undefined
-      if (end && 'kind' in d && d.kind === 'chamberlock') {
-        const size = d.rotation ? [0.06, 0.28, 0.28] : [0.28, 0.28, 0.06]
-        box(scene, size, end, steel)
+      const exitFace = 'kind' in d && d.kind === 'chamberlock'
+      if (end && (exitFace || indicatorNormal)) {
+        const normal = new T.Vector3(0, 0, 1)
+        if (indicatorNormal) normal.fromArray(indicatorNormal)
+        else if (exitFace && d.rotation) normal.set(end[0] > l.room.max[0] * 0.5 ? -1 : 1, 0, 0)
+        const housing = box(scene, [0.28, 0.28, 0.06], end, steel)
+        housing.quaternion.setFromUnitVectors(new T.Vector3(0, 0, 1), normal)
         indicator = new T.ShaderMaterial({
           uniforms: { power: { value: 0 } },
           vertexShader: `varying vec2 p; void main(){ p = uv * 2. - 1.; gl_Position = projectionMatrix * modelViewMatrix * vec4(position, 1.); }`,
@@ -636,13 +640,8 @@ export function buildRoom(scene: T.Scene, l: Chamber, assets: Assets) {
             }`,
         })
         const face = new T.Mesh(new T.PlaneGeometry(0.21, 0.21), indicator)
-        face.position.fromArray(end)
-        if (d.rotation) {
-          face.rotation.y = end[0] > l.room.max[0] * 0.5 ? -Math.PI / 2 : Math.PI / 2
-          face.position.x += end[0] > l.room.max[0] * 0.5 ? -0.036 : 0.036
-        } else {
-          face.position.z += 0.036
-        }
+        face.position.fromArray(end).addScaledVector(normal, 0.036)
+        face.quaternion.copy(housing.quaternion)
         scene.add(face)
       }
       const inverter = 'inverted' in d && d.inverted ? d : undefined

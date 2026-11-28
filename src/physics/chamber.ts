@@ -477,6 +477,15 @@ export class ChamberPhysics {
     this.funnels.trace(this.gates)
     return true
   }
+  clearPortals() {
+    if (this.heldAcross) this.release()
+    this.gates = { blue: null, red: null }
+    this.emerging.clear()
+    this.syncHosts()
+    this.traceLasers()
+    this.syncCircuits()
+    this.funnels.trace(this.gates)
+  }
   carryView(position: Vector3) {
     const entry = this.heldAcross,
       { blue, red } = this.gates
@@ -1113,9 +1122,7 @@ export class ChamberPhysics {
       if (!f.isEnabled()) continue
       if (touchesField(f, this.capsule, p)) {
         if (!this.occupied.has(f.handle)) {
-          if (this.heldAcross) this.release()
-          this.gates = { blue: null, red: null }
-          this.syncHosts()
+          this.clearPortals()
           this.fizzles.push(vec(f.translation()))
         }
         this.occupied.add(f.handle)

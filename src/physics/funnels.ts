@@ -109,6 +109,9 @@ export class Funnels {
       }
     }
     this.segments.length = count
+    for (const body of this.floating) {
+      if (!this.at(this.rayStart.copy(body.translation()))) this.leave(body)
+    }
   }
 
   at(position: Vector3) {
