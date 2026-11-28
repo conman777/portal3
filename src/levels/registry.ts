@@ -20,10 +20,12 @@ import { chamber19 } from './chamber19.ts'
 import { chamber20 } from './chamber20.ts'
 import { chamber21 } from './chamber21.ts'
 import { chamber22 } from './chamber22.ts'
+import { chamber23 } from './chamber23.ts'
+import { chamber24 } from './chamber24.ts'
 import { chamber31 } from './chamber31.ts'
 import type { Chamber } from './schema'
 
-export const chambers: Chamber[] = [chamber01, chamber02, chamber03, chamber04, chamber05, chamber06, chamber07, chamber08, chamber09, chamber10, chamber11, chamber12, chamber13, chamber14, chamber15, chamber16, chamber17, chamber18, chamber19, chamber20, chamber21, chamber22, chamber31]
+export const chambers: Chamber[] = [chamber01, chamber02, chamber03, chamber04, chamber05, chamber06, chamber07, chamber08, chamber09, chamber10, chamber11, chamber12, chamber13, chamber14, chamber15, chamber16, chamber17, chamber18, chamber19, chamber20, chamber21, chamber22, chamber23, chamber24, chamber31]
 
 export function nextChamber(level: Chamber) {
   return chambers[chambers.indexOf(level) + 1]

@@ -13,7 +13,7 @@ it.each(chambers)('$id displays every exit circuit on a separate indicator', (le
   })
 })
 
-it.each(chambers.filter((level) => ['chamber22', 'chamber31'].includes(level.id)))(
+it.each(chambers.filter((level) => ['chamber22', 'chamber23', 'chamber24', 'chamber31'].includes(level.id)))(
   '$id exposes every transport, shutter and field input on a routed indicator',
   (level) => {
     const devices = [...level.doors.slice(1), ...level.fizzlers, ...(level.bridges ?? []), ...(level.funnels ?? [])]
@@ -28,6 +28,19 @@ it.each(chambers.filter((level) => ['chamber22', 'chamber31'].includes(level.id)
         expect(wire?.points.length, device.id + ' / ' + id).toBeGreaterThan(1)
         expect(wire?.indicatorNormal).toBeDefined()
       }
+    }
+  },
+)
+
+it.each(chambers.filter((level) => ['chamber23', 'chamber24'].includes(level.id)))(
+  '$id keeps the exit indicator bank beside the door and clear of the chamber placard',
+  (level) => {
+    const door = level.doors[0]
+    const jamb = door.center[2] + door.width / 2
+    for (const wire of door.wires) {
+      const [x, , z] = wire.points.at(-1)!
+      expect(x).toBeCloseTo(door.center[0] - 0.06)
+      expect(z - 0.14).toBeGreaterThan(jamb)
     }
   },
 )
