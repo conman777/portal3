@@ -27,7 +27,6 @@ export function floorReflection(scene: T.Scene, level: Chamber) {
     generateMipmaps: true,
     minFilter: T.LinearMipmapLinearFilter,
     magFilter: T.LinearFilter,
-    samples: 4,
   })
   waterTarget.texture.name = 'Water reflection'
   let refractDepth = new T.DepthTexture(1, 1, T.UnsignedIntType)
@@ -121,6 +120,10 @@ export function floorReflection(scene: T.Scene, level: Chamber) {
     }
   }[] = []
   const airborneBeams: T.Object3D[] = []
+  const glassPanes: T.Object3D[] = []
+  const waterBounds = new T.Box3()
+  const frustum = new T.Frustum()
+  const frustumProj = new T.Matrix4()
   const blur = new T.ShaderMaterial({
     uniforms: { source: { value: target.texture }, stepUV: { value: new T.Vector2() } },
     depthTest: false, depthWrite: false,
@@ -179,9 +182,11 @@ export function floorReflection(scene: T.Scene, level: Chamber) {
     if (!(node instanceof T.Mesh)) return
     if (node.userData.waterSurface) {
       waterSurfaces.push({ mesh: node, ...node.userData.waterSurface })
+      waterBounds.expandByObject(node)
       return
     }
     if (node.userData.spaceGlass) return
+    if (node.userData.glassPane) glassPanes.push(node)
     if (node.userData.excludeWaterRefraction || node.renderOrder >= 2) {
       airborneBeams.push(node)
     }
@@ -244,7 +249,7 @@ export function floorReflection(scene: T.Scene, level: Chamber) {
       const scale = Math.min(.38, 512/w, 320/h)
       target.setSize(Math.max(1, Math.round(w*scale)), Math.max(1, Math.round(h*scale)))
       scratch.setSize(target.width, target.height)
-      const wScale = Math.min(.62, 1280/w, 800/h)
+      const wScale = Math.min(.50, 960/w, 600/h)
       const rw = Math.max(1, Math.round(w*wScale)), rh = Math.max(1, Math.round(h*wScale))
       waterTarget.setSize(rw, rh)
       // Three.js r181 does not resize an attached DepthTexture via setSize(); recreate cleanly to match.
@@ -267,7 +272,12 @@ export function floorReflection(scene: T.Scene, level: Chamber) {
       eye.updateMatrixWorld()
       const { x, y, z } = eye.position
       const waterY = waterSurfaces.length ? waterSurfaces[0].y : -Infinity
-      const hasWater = waterSurfaces.length > 0 && y > waterY + 0.05
+      let hasWater = waterSurfaces.length > 0 && y > waterY + 0.05
+      if (hasWater && waterInitialized && !waterBounds.isEmpty()) {
+        frustumProj.multiplyMatrices(eye.projectionMatrix, eye.matrixWorldInverse)
+        frustum.setFromProjectionMatrix(frustumProj)
+        if (!frustum.intersectsBox(waterBounds)) hasWater = false
+      }
       // Always update the 256x256 wave + caustic atlas at full display rate (<0.05 ms),
       // even when the camera is stationary, so ripples and projected caustics stay fluid at 240 Hz.
       if (hasWater) {
@@ -328,9 +338,15 @@ export function floorReflection(scene: T.Scene, level: Chamber) {
       try {
         for (const part of shell) part.mesh.material = part.reflection
         if (dueForMirror && hasDeck && setupMirror(top, .014)) {
-          uniforms.polishedMatrix.value.multiplyMatrices(mirror.projectionMatrix, mirror.matrixWorldInverse)
-          renderer.setRenderTarget(target)
-          renderer.render(scene, mirror)
+          const visibleGlass = glassPanes.filter(mesh => mesh.visible)
+          for (const mesh of visibleGlass) mesh.visible = false
+          try {
+            uniforms.polishedMatrix.value.multiplyMatrices(mirror.projectionMatrix, mirror.matrixWorldInverse)
+            renderer.setRenderTarget(target)
+            renderer.render(scene, mirror)
+          } finally {
+            for (const mesh of visibleGlass) mesh.visible = true
+          }
           blur.uniforms.source.value = target.texture
           blur.uniforms.stepUV.value.set(.94/target.width, 0)
           renderer.setRenderTarget(scratch)

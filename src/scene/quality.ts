@@ -6,7 +6,7 @@ export const QUALITY_CONFIGS = {
   low:    { resolution: .88, dpr: 1,    maxPixels: 1_500_000, portalWidth: 1440, portalLevels: 1, minPixels: Infinity, mirrorHz: 0,  shadowHz: 0,  shadowSize: 512,  glow: 'off',     shafts: false, directional: false },
   medium: { resolution: 1,   dpr: 1.35, maxPixels: 2_400_000, portalWidth: 1440, portalLevels: 2, minPixels: 26000,    mirrorHz: 0,  shadowHz: 10, shadowSize: 512,  glow: 'compact', shafts: false, directional: false },
   high:   { resolution: 1,   dpr: 1.35, maxPixels: 3_700_000, portalWidth: 1600, portalLevels: 2, minPixels: 6500,     mirrorHz: 12, shadowHz: 20, shadowSize: 1024, glow: 'compact', shafts: true,  directional: true  },
-  ultra:  { resolution: 1,   dpr: 2,    maxPixels: 5_800_000, portalWidth: 2560, portalLevels: 3, minPixels: 1800,     mirrorHz: 30, shadowHz: 30, shadowSize: 4096, glow: 'bloom',   shafts: true,  directional: true  },
+  ultra:  { resolution: 1,   dpr: 2,    maxPixels: 5_800_000, portalWidth: 2560, portalLevels: 3, minPixels: 1800,     mirrorHz: 24, shadowHz: 20, shadowSize: 2048, glow: 'bloom',   shafts: true,  directional: true  },
 } as const
 const tiers = Object.keys(QUALITY_CONFIGS) as QualityTier[]
 function valid(s: string | null): s is QualityPreference {

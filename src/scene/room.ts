@@ -15,6 +15,20 @@ export const cutawayWalls = new Set(['ceiling', 'laser-hanger', 'left', 'south',
   'bulkhead-south', 'bulkhead-header', 'sight-screen', 'prism-vault-header'])
 
 const mountedOnGlass: Record<string, string[]> = { chamber07: ['P_CATCH_MID'], chamber08: ['P_HIGH_BAY'] }
+let sharedGlassDots: T.CanvasTexture | null = null
+function getGlassDotsTexture() {
+  if (sharedGlassDots) return sharedGlassDots
+  sharedGlassDots = texture((c, width, height) => {
+    c.clearRect(0, 0, width, height)
+    c.fillStyle = 'rgba(227,245,246,.62)'
+    for (let i = 0; i < width; i += 9) {
+      for (let j = 0; j < height; j += 9) c.fillRect(i, j, 3, 3)
+    }
+  })
+  sharedGlassDots.wrapS = T.RepeatWrapping
+  sharedGlassDots.anisotropy = 8
+  return sharedGlassDots
+}
 
 /**
  * Narrow a baked observation window (on a z-facing wall) by sliding one jamb
@@ -276,6 +290,7 @@ export function buildRoom(scene: T.Scene, l: Chamber, assets: Assets) {
       metalness: 0.1,
       depthWrite: false,
     })
+    glassMat.customProgramCacheKey = () => 'aperture-glass-v1'
     glassMat.onBeforeCompile = (shader) => {
       shader.uniforms.paneHalfSize = { value: new T.Vector2(depth / 2, height / 2) }
       shader.vertexShader = 'varying vec2 paneCoord;\n' + shader.vertexShader.replace(
@@ -309,25 +324,22 @@ export function buildRoom(scene: T.Scene, l: Chamber, assets: Assets) {
       glassMat,
     )
     pane.castShadow = false
+    pane.userData.glassPane = true
+    pane.userData.excludeWaterRefraction = true
     for (const railY of [y - height / 2 + 0.036, y + height / 2 - 0.036])
       box(frame, [thick + 0.04, 0.07, depth], [x, railY, z], steel)
-    const dots = texture((c, width, height) => {
-      c.clearRect(0, 0, width, height)
-      c.fillStyle = 'rgba(227,245,246,.62)'
-      for (let i = 0; i < width; i += 9) {
-        for (let j = 0; j < height; j += 9) c.fillRect(i, j, 3, 3)
-      }
-    })
-    dots.wrapS = T.RepeatWrapping
-    dots.repeat.x = depth * 2
-    dots.anisotropy = 8
     if (height >= 0.6) {
+      const dots = getGlassDotsTexture().clone()
+      dots.repeat.x = depth * 2
+      dots.needsUpdate = true
       const strip = new T.Mesh(
         new T.PlaneGeometry(depth, 0.055),
         new T.MeshBasicMaterial({ map: dots, transparent: true, side: T.DoubleSide, depthWrite: false }),
       )
       strip.rotation.y = -Math.PI / 2
       strip.position.set(x - thick / 2 - 0.002, y + 0.09, z)
+      strip.userData.glassPane = true
+      strip.userData.excludeWaterRefraction = true
       frame.add(strip)
     }
     if (l.id === 'chamber01') {
@@ -759,7 +771,7 @@ export function buildRoom(scene: T.Scene, l: Chamber, assets: Assets) {
       g.computeBoundingSphere()
       center.copy(g.boundingSphere!.center).applyMatrix4(child.matrixWorld)
       const key = [visibility, child.material.uuid, child.castShadow, child.receiveShadow,
-        child.renderOrder, child.layers.mask, Math.floor(center.x/8), Math.floor(center.z/8),
+        child.renderOrder, child.layers.mask, Math.floor(center.x/16), Math.floor(center.z/16),
         !!g.index,Object.keys(g.attributes).sort().join(',')].join('/')
       const batch = batches.get(key) ?? []
       batch.push(child)
