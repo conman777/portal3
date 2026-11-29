@@ -1,6 +1,6 @@
 import type { Chamber } from '../levels/schema'
 import { chambers } from '../levels/registry'
-import { legendaryEnabled, legendarySolved, legendaryTime, type LegendaryState } from './legendary'
+import { getLegendaryTimeLimit, legendaryEnabled, legendarySolved, legendaryTime, type LegendaryState } from './legendary'
 import { blueprint } from './blueprint'
 import {
   getActiveQualityTier,
@@ -132,6 +132,45 @@ function bindQuality(root: HTMLElement) {
   releaseQuality = subscribeQuality(sync)
 }
 
+/** Sector metadata: the five tracks of the course, in console order. */
+const sectors: { key: TrackKey; code: string; name: string; note: string }[] = [
+  { key: 'standard', code: 'A·1', name: 'Standard', note: 'Core course · single-room fundamentals' },
+  { key: 'advanced', code: 'A·2', name: 'Advanced', note: 'Enrichment · momentum and beam control' },
+  { key: 'grandmaster', code: 'A·3', name: 'Grandmaster', note: 'Elite tier · chained mechanics' },
+  { key: 'architect', code: 'B', name: 'Architect', note: 'Multi-room relay assemblies' },
+  { key: 'singularity', code: 'C', name: 'Singularity', note: '15/10 difficulty · final sector' },
+]
+const pad = (n: number) => String(n).padStart(2, '0')
+const clockLabel = (seconds: number) => `${pad(Math.floor(seconds / 60))}:${pad(Math.round(seconds % 60))}`
+
+/** Sector tabs: roving focus, arrow keys, one visible panel. Panels stay in the DOM so every [data-chamber] binds. */
+function bindSectors(root: HTMLElement) {
+  const tabs = Array.from(root.querySelectorAll<HTMLButtonElement>('.m-tab'))
+  const show = (tab: HTMLButtonElement, focus = false) => {
+    for (const t of tabs) {
+      const on = t === tab
+      t.setAttribute('aria-selected', String(on))
+      t.tabIndex = on ? 0 : -1
+      root.querySelector<HTMLElement>('#' + t.getAttribute('aria-controls'))!.hidden = !on
+    }
+    root.querySelector<HTMLElement>('.m-deck')!.dataset.track = tab.dataset.track
+    if (focus) tab.focus()
+  }
+  for (const tab of tabs) {
+    tab.onclick = () => show(tab)
+    tab.onkeydown = (e) => {
+      const step = e.key === 'ArrowRight' ? 1 : e.key === 'ArrowLeft' ? -1 : 0
+      if (e.key === 'Home' || e.key === 'End') {
+        e.preventDefault()
+        show(tabs[e.key === 'Home' ? 0 : tabs.length - 1], true)
+      } else if (step) {
+        e.preventDefault()
+        show(tabs[(tabs.indexOf(tab) + step + tabs.length) % tabs.length], true)
+      }
+    }
+  }
+}
+
 export function makeUI(l: Chamber) {
   releaseQuality?.()
   releaseQuality = undefined
@@ -139,82 +178,78 @@ export function makeUI(l: Chamber) {
     lastWord = title.pop()
   const [width, height, depth] = l.room.max.map((v, i) => v - l.room.min[i])
   const index = chambers.indexOf(l) + 1,
-    cycle = String(index).padStart(2, '0'),
-    total = String(chambers.length).padStart(2, '0')
-  // Longest headline line drives the fluid display size so long titles never clip the rail.
-  const lineLength = Math.max(title.join(' ').length, lastWord?.length ?? 0, 7)
-  const grade = gradeOf(l)
-  const loggedCount = String(chambers.filter(solved).length).padStart(2, '0')
-  const inTrack = (key: TrackKey) => chambers.filter((c) => trackOf(c) === key)
-  const standard = inTrack('standard'),
-    advanced = inTrack('advanced'),
-    grandmaster = inTrack('grandmaster'),
-    architect = inTrack('architect'),
-    singularity = inTrack('singularity')
-  const tracks = [
-    { key: 'standard', name: 'Standard', note: 'Core course', list: standard },
-    { key: 'advanced', name: 'Advanced', note: 'Enrichment', list: advanced },
-    { key: 'grandmaster', name: 'Grandmaster', note: 'Elite tier', list: grandmaster },
-    { key: 'architect', name: 'Architect', note: 'Sector B · Multi-room', list: architect },
-    { key: 'singularity', name: 'Singularity', note: 'Sector C · 15/10', list: singularity },
-  ].filter((t) => t.list.length)
-  const tally = [
-    [standard.length, 'standard'],
-    [advanced.length, 'advanced'],
-    [grandmaster.length, 'grandmaster'],
-    [architect.length, 'architect'],
-    [singularity.length, 'singularity'],
-  ]
-    .filter(([n]) => n)
-    .map(([n, name]) => `${n} ${name}`)
+    cycle = pad(index),
+    total = pad(chambers.length)
+  // Longest headline line drives the fluid display size so long titles never clip the dossier.
+  const lineLength = Math.max(title.join(' ').length, lastWord?.length ?? 0, 6)
+  const grade = gradeOf(l),
+    track = trackOf(l)
+  const loggedCount = pad(chambers.filter(solved).length)
+  const par = clockLabel(getLegendaryTimeLimit(l))
+  const legendaryNote = `Legendary Mode — 100 HP health bar + ${par} par timer for Chamber ${l.number}`
+  const groups = sectors
+    .map((s) => ({ ...s, list: chambers.filter((c) => trackOf(c) === s.key) }))
+    .filter((s) => s.list.length)
+  const sector = groups.find((s) => s.key === track) ?? groups[0]
+  // The largest sector fills the card grid; shorter sectors get an info plate in the spare columns.
+  const columns = Math.max(...groups.map((s) => s.list.length))
+  const tally = groups.map((s) => `${s.list.length} ${s.name.toLowerCase()}`)
   const card = (c: Chamber) => {
-    const g = gradeOf(c),
-      std = isStandard(c)
-    return `<button type="button" data-chamber="${c.id}" data-grade="${g}" class="${solved(c) ? 'solved' : ''}" aria-label="Chamber ${c.number}: ${c.title}${std ? '' : ' — ' + gradeLabel[g]}" ${c.id === l.id ? 'aria-current="page"' : ''}><span class="card-num">${c.number}</span>${std ? '' : `<span class="card-grade">${pips(c)}<span class="card-grade-text">${gradeLabel[g]}</span></span>`}<span class="card-tag">${tagFor(c)}</span>${legendaryBadge(c.id)}${tick}</button>`
+    const g = gradeOf(c)
+    return `<button type="button" class="m-card${solved(c) ? ' solved' : ''}" data-chamber="${c.id}" data-grade="${g}" aria-label="Chamber ${c.number}: ${c.title} — ${gradeLabel[g]}" ${c.id === l.id ? 'aria-current="page"' : ''}><span class="m-card-num">${c.number}</span><span class="m-card-title">${c.title}</span><span class="m-card-tag">${tagFor(c)}</span><span class="m-card-grade">${pips(c)}<span>${gradeLabel[g]}</span></span>${legendaryBadge(c.id)}${tick}</button>`
   }
   document.querySelector('#app')!.innerHTML = `
-  <header class="mast">
-    <div class="brand">${aperture} APERTURE<span>LABORATORIES</span></div>
-    <div class="mast-rule"></div><span class="division">Spatial research division</span>
-    <span class="mast-meta"><span class="mast-meta-text">Test cycle <b>${cycle}</b> / ${total}</span><span class="mast-meter" aria-hidden="true">${chambers
-      .map(
-        (c) =>
-          `<i data-track="${trackOf(c)}"${c.id === l.id ? ' data-now' : ''}${solved(c) ? ' data-done' : ''}></i>`,
-      )
-      .join('')}</span></span>
-    <span class="status"><i></i> System online</span>
+  <header class="m-bar">
+    <div class="m-brand">${aperture}<span class="m-brand-name">APERTURE<span>LABORATORIES</span></span><i class="m-brand-rule"></i><span class="m-division">Spatial Research Division</span></div>
+    <div class="m-progress" title="${loggedCount} of ${total} chambers logged this session"><span class="m-progress-text"><b>${loggedCount}</b> / ${total} <span>logged</span></span><span class="m-meter" aria-hidden="true">${chambers
+      .map((c) => `<i data-track="${trackOf(c)}"${c.id === l.id ? ' data-now' : ''}${solved(c) ? ' data-done' : ''}></i>`)
+      .join('')}</span></div>
+    <div class="m-tools">
+      <div class="m-legend">
+        <button type="button" id="legendary-toggle" aria-pressed="${legendaryEnabled()}" aria-describedby="m-legend-tip" title="${legendaryNote}"><span class="m-legend-gem" aria-hidden="true"></span><span class="m-legend-name">Legendary<span> mode</span></span><span class="m-legend-state" aria-hidden="true"><span class="m-on">On</span><span class="m-off">Off</span></span></button>
+        <div class="m-legend-tip" id="m-legend-tip" role="tooltip"><strong>◆ Legendary mode</strong><span><b>100</b> HP health bar</span><span><b>${par}</b> par timer · Chamber ${l.number}</span><em>Lasers, grills and hard landings cost health. Clear before the clock runs out.</em></div>
+      </div>
+      ${qualityPicker()}
+    </div>
   </header>
   <div id="viewport"></div>
-  <section class="intro">
-    <div class="intro-body">
-      <div class="index-head"><span class="index-label">Chamber index</span><span class="index-rule"></span><button type="button" id="legendary-toggle" aria-pressed="${legendaryEnabled()}" title="Legendary Mode — 100 HP health bar + tight countdown timer">Legendary Mode</button><span class="index-count"><b>${loggedCount}</b> / ${total} logged</span></div>
-      <nav class="selector" aria-label="Select chamber" style="--std:${standard.length};--adv:${advanced.length};--gm:${grandmaster.length}">${tracks
-        .map(
-          (t) =>
-            `<div class="track track-${t.key}" role="group" aria-label="${t.name} track, chambers ${range(t.list)}"><div class="track-head" aria-hidden="true"><span class="track-name">${t.name}</span><i>·</i><span class="track-range">${range(t.list)}</span><span class="track-rule"></span><span class="track-note">${t.note}</span></div><div class="track-cards">${t.list.map(card).join('')}</div></div>`,
-        )
-        .join('')}</nav>
-      <div class="kicker"><b></b> Test chamber <span class="grade" data-grade="${grade}">${pips(l)}${gradeLabel[grade]}</span><span class="kicker-count">${cycle} / ${total}</span></div>
-      <h1 style="--len:${lineLength};--len-full:${Math.max(l.title.length, 4)}">${title.length ? title.join(' ') + '<br>' : ''}<em>${lastWord}</em><span>.</span></h1>
-      <p class="brief">${l.brief ?? 'Reach the chamber exit.'}</p>
-      <div class="actions"><button class="primary" id="enter">Enter chamber <span>↗</span></button><button class="secondary" id="plan"><span class="plan-label"><svg class="plan-glyph" viewBox="0 0 16 16" aria-hidden="true"><path d="M1.5 1.5h13v13h-13zM1.5 6h13M6 6v8.5M10 1.5V6"/></svg>View blueprint</span><kbd>Tab</kbd></button></div>
-    </div>
-    <div class="chamber-stamp">
-      <strong>${l.number}</strong>
-      <dl class="telemetry">
-        <div><dt>Mechanic</dt><dd>${tagFor(l)}</dd></div>
-        <div><dt>Rating</dt><dd class="grade-text" data-grade="${grade}">${gradeLabel[grade]}</dd></div>
-        <div><dt>Envelope</dt><dd>${width}×${depth}×${height} m</dd></div>
-        <div><dt>Status</dt><dd><span class="state-open">Open</span><span class="state-solved">Solved</span></dd></div>
-      </dl>
-    </div>
-  </section>
-  <div class="figure" aria-hidden="true">
-    <i class="ruler-y"></i><i class="corner tl"></i><i class="corner tr"></i><i class="corner bl"></i><i class="corner br"></i>
-    <div class="figure-top"><span><b>FIG. ${l.number}</b><em>/</em>Chamber assembly<em>/</em><span class="figure-title">${l.title}</span></span><span class="figure-chip"><i></i>Ortho · Live</span></div>
-    <div class="figure-foot"><i></i><span>Axonometric view</span><span class="figure-rule"></span><small>${width} × ${depth} × ${height} M</small></div>
+  <div class="m-frame" aria-hidden="true">
+    <i class="m-corner tl"></i><i class="m-corner tr"></i><i class="m-corner bl"></i><i class="m-corner br"></i><i class="m-ruler"></i>
+    <div class="m-frame-top"><span class="m-frame-id"><b>FIG. ${l.number}</b><em>/</em>Chamber assembly<em>/</em><span>${l.title}</span></span><span class="m-frame-live"><i></i>Ortho · Live</span></div>
+    <div class="m-frame-foot"><span class="m-frame-view"><i></i>Axonometric view</span><span class="m-frame-scale"></span><span class="m-frame-env">${width} × ${depth} × ${height} M</span></div>
   </div>
-  <footer class="baseline"><span>Aperture Science <i>/</i> Enrichment Center</span><span class="baseline-mid">Chamber ${index} of ${chambers.length} <i>/</i> All results are logged</span>${qualityPicker()}<span>Chamber ${l.number}</span></footer>
+  <div class="m-console">
+    <section class="m-dossier" data-grade="${grade}" data-track="${track}" aria-label="Selected chamber">
+      <div class="m-kicker"><b></b><span>Test chamber</span><span class="m-count"><strong>${cycle}</strong> / ${total}</span></div>
+      <span class="m-grade" data-grade="${grade}">${pips(l)}${gradeLabel[grade]}</span>
+      <h1 style="--len:${lineLength};--len-flat:${l.title.length + 1}">${title.length ? title.join(' ') + '<br>' : ''}<em>${lastWord}</em><span>.</span></h1>
+      <p class="m-armed"><span>◆ Legendary run armed</span><b>100 HP</b><b>${par} par</b></p>
+      <p class="brief">${l.brief ?? 'Reach the chamber exit.'}</p>
+      <dl class="m-specs">
+        <div><dt>Mechanic</dt><dd>${tagFor(l)}</dd></div>
+        <div><dt>Sector</dt><dd class="m-spec-sector">${sector.name}</dd></div>
+        <div><dt>Envelope</dt><dd>${width}×${depth}×${height} m</dd></div>
+        <div><dt>Status</dt><dd><span class="m-state-open">Open</span><span class="m-state-solved">Solved</span><span class="m-state-legend">◆ Legendary</span></dd></div>
+      </dl>
+      <div class="m-actions"><button class="primary" id="enter">Enter chamber <span>↗</span></button><button class="secondary" id="plan"><span class="m-plan-label"><svg class="m-plan-glyph" viewBox="0 0 16 16" aria-hidden="true"><path d="M1.5 1.5h13v13h-13zM1.5 6h13M6 6v8.5M10 1.5V6"/></svg>View blueprint</span><kbd>Tab</kbd></button></div>
+    </section>
+    <section class="m-deck" data-track="${sector.key}" aria-label="Chamber index" style="--cols:${columns}">
+      <div class="m-tabs" role="tablist" aria-label="Sectors">${groups
+        .map((s) => {
+          const done = s.list.filter(solved).length,
+            on = s === sector
+          return `<button type="button" role="tab" class="m-tab" id="m-tab-${s.key}" data-track="${s.key}" aria-controls="m-sector-${s.key}" aria-selected="${on}" tabindex="${on ? 0 : -1}" style="--done:${(100 * done) / s.list.length}%" aria-label="${s.name} sector, chambers ${range(s.list)}, ${done} of ${s.list.length} solved"><span class="m-tab-code">${s.code}</span><span class="m-tab-name">${s.name}</span><span class="m-tab-range">${range(s.list)}</span><span class="m-tab-count"><b>${done}</b>/${s.list.length}</span><i class="m-tab-bar"></i></button>`
+        })
+        .join('')}</div>
+      ${groups
+        .map(
+          (s) =>
+            `<div class="m-sector" role="tabpanel" id="m-sector-${s.key}" data-track="${s.key}" aria-labelledby="m-tab-${s.key}"${s === sector ? '' : ' hidden'}><nav class="m-cards" aria-label="${s.name} chambers">${s.list.map(card).join('')}${s.list.length < columns ? `<div class="m-plate" aria-hidden="true" style="--span:${columns - s.list.length}"><span class="m-plate-code">Sector ${s.code}</span><strong>${s.name}</strong><span class="m-plate-note">${s.note}</span><span class="m-plate-stats"><b>${s.list.filter(solved).length}</b> / ${s.list.length} solved<i>/</i>Chambers ${range(s.list)}</span></div>` : ''}</nav></div>`,
+        )
+        .join('')}
+    </section>
+  </div>
+  <footer class="m-foot"><span class="m-foot-org">Aperture Science <i>/</i> Enrichment Center</span><span class="m-foot-pos">Chamber ${index} of ${chambers.length} <i>/</i> ${sector.name} sector</span><span class="m-foot-keys"><span><kbd>[</kbd><kbd>]</kbd> Prev / next</span><span><kbd>1–0</kbd> Chambers 01–10</span><span><kbd>B</kbd> Bug report</span></span><span class="m-foot-status"><i></i>System online</span></footer>
   <div class="hud"><div class="damage-edge" hidden></div>
     <aside class="legendary-hud" aria-label="Legendary run" hidden>
       <strong>◆ Legendary</strong>
@@ -288,6 +323,7 @@ export function makeUI(l: Chamber) {
     edge.style.opacity = String(run.damageFlash)
   }
   bindQuality(app)
+  bindSectors(app)
   return {
     app,
     drawPlan, drawLegendary, legendaryToggle,
