@@ -1,4 +1,5 @@
 import * as T from 'three'
+import { mergeGeometries } from 'three/examples/jsm/utils/BufferGeometryUtils.js'
 import { circuitPowered } from '../physics/circuits'
 import type { Chamber } from '../levels/schema'
 import type { ChamberPhysics } from '../physics/chamber'
@@ -19,6 +20,31 @@ function mouthScale(point: T.Vector3, radius: number, gates: Pair) {
   return 1
 }
 
+/** Adds static, shadowless meshes with one draw per shared material. The merged transparent
+ * parts are additive with depthWrite off, so their internal draw order cannot change the image. */
+function addMerged(scene: T.Object3D, parts: T.Mesh[]) {
+  const byMaterial = new Map<T.Material, T.Mesh[]>()
+  for (const part of parts) {
+    const material = part.material as T.Material
+    byMaterial.set(material, [...(byMaterial.get(material) ?? []), part])
+  }
+  const sources = new Set<T.BufferGeometry>(), kept = new Set<T.BufferGeometry>()
+  for (const [material, list] of byMaterial) {
+    const geometries = list.length > 1 ? list.map(mesh => {
+      sources.add(mesh.geometry)
+      mesh.updateMatrix()
+      return mesh.geometry.clone().applyMatrix4(mesh.matrix)
+    }) : []
+    const merged = geometries.length ? mergeGeometries(geometries) : null
+    geometries.forEach(g => g.dispose())
+    if (merged) scene.add(new T.Mesh(merged, material))
+    else for (const mesh of list) {
+      kept.add(mesh.geometry)
+      scene.add(mesh)
+    }
+  }
+  for (const geometry of sources) if (!kept.has(geometry)) geometry.dispose()
+}
 export function transportFixtures(scene: T.Scene, level: Chamber, assets: Assets) {
   const coolant: { uniforms: { time: { value: number } }; basin?: T.ShaderMaterial }[] = []
   const basins = (level.hazards ?? []).filter(z => !z.playerOnly)
@@ -42,6 +68,8 @@ export function transportFixtures(scene: T.Scene, level: Chamber, assets: Assets
     const cz = (max[2] + min[2]) / 2
     const waterY = max[1]
     const floorY = Math.min(waterY - 1.85, min[1] + 0.04)
+    // Static pit dressing, merged per material below (they were ~100 draws per pass in Ch 15).
+    const pitParts: T.Mesh[] = []
 
     // Neutral lit concrete basin floor (2 triangles, obeys actual chamber lighting — caustics are
     // projected at display rate in the water surface shader across floor, pipes, saddles & walls).
@@ -96,7 +124,7 @@ export function transportFixtures(scene: T.Scene, level: Chamber, assets: Assets
       const pipe = new T.Mesh(new T.CylinderGeometry(0.18, 0.18, spanZ - 0.2, 20), pipeMat)
       pipe.rotation.x = Math.PI / 2
       pipe.position.set(px, floorY + 0.20, cz)
-      scene.add(pipe)
+      pitParts.push(pipe)
       // Baked contact occlusion strip underneath the pipe on the basin floor
       const shadowStrip = new T.Mesh(new T.PlaneGeometry(0.54, spanZ - 0.2), aoMat)
       shadowStrip.rotation.x = -Math.PI / 2
@@ -109,10 +137,10 @@ export function transportFixtures(scene: T.Scene, level: Chamber, assets: Assets
         const collar = new T.Mesh(collarGeo, collarMat)
         collar.rotation.x = Math.PI / 2
         collar.position.set(px, floorY + 0.20, pz)
-        scene.add(collar)
+        pitParts.push(collar)
         const saddle = new T.Mesh(saddleGeo, saddleMat)
         saddle.position.set(px, floorY + 0.07, pz)
-        scene.add(saddle)
+        pitParts.push(saddle)
       }
     }
     // Transverse neutral concrete structural tie beams across the submerged pit floor
@@ -122,7 +150,7 @@ export function transportFixtures(scene: T.Scene, level: Chamber, assets: Assets
       const zOff = (k + 0.5) / beamCount - 0.5
       const beam = new T.Mesh(beamGeo, saddleMat)
       beam.position.set(cx, floorY + 0.06, cz + zOff * (spanZ - 1.2))
-      scene.add(beam)
+      pitParts.push(beam)
     }
 
     // Underwater Aperture lighting: recessed center-channel floor uplights placed strictly
@@ -233,18 +261,18 @@ export function transportFixtures(scene: T.Scene, level: Chamber, assets: Assets
           const warm = lampIndex === Math.floor(bayZs.length * floorCols.length * 0.5)
           const bezel = new T.Mesh(bezelGeo, housingMat)
           bezel.position.set(lx, floorY + 0.024, lz)
-          scene.add(bezel)
+          pitParts.push(bezel)
           const lens = new T.Mesh(lensDiscGeo, warm ? warmLensMat : cyanLensMat)
           lens.rotation.x = -Math.PI / 2
           lens.position.set(lx, floorY + 0.05, lz)
-          scene.add(lens)
+          pitParts.push(lens)
           const pool = new T.Mesh(poolGeo, warm ? warmPoolMat : cyanPoolMat)
           pool.rotation.x = -Math.PI / 2
           pool.position.set(lx, floorY + 0.008, lz)
-          scene.add(pool)
+          pitParts.push(pool)
           const cone = new T.Mesh(upConeGeo, warm ? warmConeMat : cyanConeMat)
           cone.position.set(lx, floorY + 0.05 + upConeH * 0.5, lz)
-          scene.add(cone)
+          pitParts.push(cone)
           lampIndex++
         }
       }
@@ -270,15 +298,15 @@ export function transportFixtures(scene: T.Scene, level: Chamber, assets: Assets
           const frame = new T.Mesh(wallFrameGeo, housingMat)
           frame.position.set(wx + nx * 0.015, wallLampY, wz + nz * 0.015)
           frame.rotation.y = rotY
-          scene.add(frame)
+          pitParts.push(frame)
           const wLens = new T.Mesh(wallLensGeo, warm ? warmLensMat : cyanLensMat)
           wLens.position.set(wx + nx * 0.038, wallLampY, wz + nz * 0.038)
           wLens.rotation.y = rotY
-          scene.add(wLens)
+          pitParts.push(wLens)
           const wCone = new T.Mesh(wallConeGeo, warm ? warmConeMat : cyanConeMat)
           wCone.position.set(wx + nx * (0.06 + wallConeLen * 0.5), wallLampY - 0.04, wz + nz * (0.06 + wallConeLen * 0.5))
           wCone.rotation.y = rotY
-          scene.add(wCone)
+          pitParts.push(wCone)
           wallLampIdx++
         }
       }
@@ -328,12 +356,13 @@ export function transportFixtures(scene: T.Scene, level: Chamber, assets: Assets
       const subWall = new T.Mesh(new T.PlaneGeometry(bw, subH), subWallMat)
       subWall.position.set(bx, subY, bz)
       subWall.rotation.y = rotY
-      scene.add(subWall)
+      pitParts.push(subWall)
       const band = new T.Mesh(new T.PlaneGeometry(bw, bandH), wetBandMat)
       band.position.set(bx, bandY, bz)
       band.rotation.y = rotY
       scene.add(band)
     }
+    addMerged(scene, pitParts)
 
     // Fable 5.2 + Neon joint physical water architecture:
     // - 256x256 RGBA16F mip-filtered Wave + Jacobian Caustic Atlas (updated every frame at display rate)

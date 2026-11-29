@@ -38,6 +38,9 @@ export function getQualityPixelRatio(deviceRatio: number, viewportWidth = 0, vie
   return ratio
 }
 let warm = 60, slow = 0, fast = 0
+// Demotions per tier. Each repeat doubles the fast windows needed to retry that tier (6 up to
+// 192, ~5 min at 60 fps), so Auto settles instead of reallocating targets every few seconds.
+const overloads = new Map<QualityTier, number>()
 const samples: number[] = []
 const notify = () => { for (const fn of listeners) fn(tier, preference) }
 export const getQualityPreference = () => preference
@@ -54,6 +57,7 @@ export function setQualityPreference(pref: QualityPreference) {
   if (!valid(pref)) return
   preference = pref
   reducedResolution = false
+  overloads.clear()
   try { localStorage.setItem('portal3.quality', pref) } catch { /* Session-only preference. */ }
   if (pref !== 'auto') tier = pref
   resetQualitySample()
@@ -68,13 +72,15 @@ export function sampleQualityFrame(ms: number) {
   samples.length = 0
   slow = p90 > 22 ? slow+1 : 0
   fast = p90 < 17.2 ? fast+1 : 0
-  const index = tiers.indexOf(tier)
-  const next = slow >= 2 ? tiers[Math.max(0,index-1)] : fast >= 6 ? tiers[Math.min(3,index+1)] : tier
+  const index = tiers.indexOf(tier), up = tiers[Math.min(3,index+1)]
+  const patience = 6 * 2 ** Math.min(5, Math.max(0, (overloads.get(up) ?? 0) - 1))
+  const next = slow >= 2 ? tiers[Math.max(0,index-1)] : fast >= patience ? up : tier
   if (tier === 'low' && ((slow >= 2 && !reducedResolution) || (fast >= 6 && reducedResolution))) {
     reducedResolution = !reducedResolution
     resetQualitySample()
     notify()
   } else if (next !== tier) {
+    if (slow >= 2) overloads.set(tier, (overloads.get(tier) ?? 0) + 1)
     tier = next
     resetQualitySample()
     notify()

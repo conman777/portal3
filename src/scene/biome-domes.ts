@@ -5,6 +5,8 @@ import type { Chamber } from '../levels/schema'
 import { buildSpaceObservatory } from './space-dome'
 
 export interface BiomeHandle {
+  /** Settles once asynchronously loaded exterior content has been added to the scene. */
+  loaded?: Promise<void>
   setPlayMode(playing: boolean): void
   update(timeSeconds: number): void
   dispose(): void
@@ -882,7 +884,7 @@ export function buildGardenConservatory(scene: T.Scene, level: Chamber, shellRoo
   const base = import.meta.env.BASE_URL + 'assets/'
   const gltfLoader = new GLTFLoader().setMeshoptDecoder(MeshoptDecoder)
   const texLoader = new T.TextureLoader()
-  Promise.all([
+  const loaded = Promise.all([
     gltfLoader.loadAsync(base + 'biome-garden-ch04.glb'),
     texLoader.loadAsync(base + 'biome-garden-ch04-light.webp'),
   ])
@@ -963,6 +965,7 @@ export function buildGardenConservatory(scene: T.Scene, level: Chamber, shellRoo
 
   scene.add(root)
   return {
+    loaded,
     setPlayMode(playing: boolean) {
       root.visible = playing
       glass.apply(playing)
@@ -1093,7 +1096,7 @@ export function buildJungleCanopy(scene: T.Scene, level: Chamber, shellRoot: T.O
   const base = import.meta.env.BASE_URL + 'assets/biome-jungle-ch07'
   type Point = [number, number, number]
   const loader = new GLTFLoader().setMeshoptDecoder(MeshoptDecoder)
-  Promise.all([
+  const loaded = Promise.all([
     loader.loadAsync(base + '.glb'),
     new T.TextureLoader().loadAsync(base + '-light.webp'),
     fetch(base + '-foliage.json').then(r => r.json() as Promise<Record<'branches' | 'palms' | 'vines', Point[]>>),
@@ -1215,6 +1218,7 @@ export function buildJungleCanopy(scene: T.Scene, level: Chamber, shellRoot: T.O
 
   scene.add(root)
   return {
+    loaded,
     setPlayMode(playing: boolean) {
       root.visible = playing
       glass.apply(playing)

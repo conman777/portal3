@@ -217,7 +217,8 @@ export function floorReflection(scene: T.Scene, level: Chamber) {
     for (const tile of tiles) tile.mesh.material = tile.polished
   }
 
-  let lastUpdate = -Infinity, lastTop = NaN, waterFrame = 0, waterInitialized = false
+  let lastUpdate = -Infinity, lastWaterUpdate = -Infinity, lastTop = NaN, waterFrame = 0, waterInitialized = false
+  let waterDeferred = false, lastFrame = -Infinity
   const lastEyePos = new T.Vector3(Infinity, 0, 0)
   const lastEyeQuat = new T.Quaternion()
   const vpMatrix = new T.Matrix4()
@@ -244,7 +245,7 @@ export function floorReflection(scene: T.Scene, level: Chamber) {
       }
     },
     resize(w: number, h: number) {
-      lastUpdate = -Infinity
+      lastUpdate = lastWaterUpdate = -Infinity
       waterInitialized = false
       const scale = Math.min(.38, 512/w, 320/h)
       target.setSize(Math.max(1, Math.round(w*scale)), Math.max(1, Math.round(h*scale)))
@@ -305,19 +306,31 @@ export function floorReflection(scene: T.Scene, level: Chamber) {
         eye.position.distanceToSquared(lastEyePos) < 1e-6 &&
         Math.abs(eye.quaternion.dot(lastEyeQuat)) > 0.999998
       const minInterval = !sceneDirty && camStill ? 250 : 1000 / hz - 0.5
-      const dueForMirror = !waterInitialized || top !== lastTop || now - lastUpdate >= minInterval
+      // Each mirror keeps its own mirrorHz clock. (Dry rooms used to key off waterInitialized,
+      // which never flips there, and re-rendered the blurred deck mirror every frame.)
+      const deckDue = hasDeck && (top !== lastTop || now - lastUpdate >= minInterval)
+      // At high frame rates, defer a due water reflection by one frame when the deck mirror
+      // refreshes so the two scene renders don't stack into one long frame. Never twice in a row,
+      // and not when frames are already slower than half the interval (both stay every frame).
+      const frameGap = now - lastFrame
+      lastFrame = now
+      const waterWaiting = hasWater && now - lastWaterUpdate >= minInterval
+      const stagger = deckDue && !waterDeferred && frameGap < minInterval / 2
+      const waterDue = hasWater && (!waterInitialized || (waterWaiting && !stagger))
+      waterDeferred = waterWaiting && !waterDue
       // Always refresh water refraction on moving frames in exact sync with eye to prevent swimming/lag
-      const needRefractNow = hasWater && (!waterInitialized || !camStill || dueForMirror)
-      if (!dueForMirror && !needRefractNow) {
+      const needRefractNow = hasWater && (!waterInitialized || !camStill || waterDue)
+      if (!deckDue && !needRefractNow) {
         if (hasDeck) show(top)
         return
       }
       lastEyePos.copy(eye.position)
       lastEyeQuat.copy(eye.quaternion)
-      if (dueForMirror) {
+      if (deckDue) {
         lastTop = top
         lastUpdate = now
       }
+      if (waterDue) lastWaterUpdate = now
       const previous = renderer.getRenderTarget()
       const { autoUpdate, needsUpdate } = renderer.shadowMap
       renderer.shadowMap.autoUpdate = renderer.shadowMap.needsUpdate = false
@@ -337,7 +350,7 @@ export function floorReflection(scene: T.Scene, level: Chamber) {
       }
       try {
         for (const part of shell) part.mesh.material = part.reflection
-        if (dueForMirror && hasDeck && setupMirror(top, .014)) {
+        if (deckDue && setupMirror(top, .014)) {
           const visibleGlass = glassPanes.filter(mesh => mesh.visible)
           for (const mesh of visibleGlass) mesh.visible = false
           try {
@@ -357,7 +370,7 @@ export function floorReflection(scene: T.Scene, level: Chamber) {
           quad.render(renderer)
         }
         if (hasWater) {
-          const doReflect = dueForMirror
+          const doReflect = waterDue
           const doRefract = needRefractNow
           for (const ws of waterSurfaces) ws.mesh.visible = false
           if (doReflect && setupMirror(waterY, .006)) {

@@ -1074,6 +1074,16 @@ async function start(level: Chamber, advanceToPlay = false, loaded?: Awaited<Ret
     pose()
     syncScene(sim, 1)
   }
+  function uncullAll(...roots: T.Object3D[]) {
+    const nodes: T.Object3D[] = []
+    for (const root of roots) root.traverse(node => {
+      if (node.frustumCulled && 'geometry' in node) {
+        nodes.push(node)
+        node.frustumCulled = false
+      }
+    })
+    return nodes
+  }
   // Pre-compile play-mode shaders & composer passes so entering play never flashes a blank/black frame.
   atmosphere.show(true)
   spaceDome?.setPlayMode(true)
@@ -1088,13 +1098,9 @@ async function start(level: Chamber, advanceToPlay = false, loaded?: Awaited<Ret
   r.setRenderTarget(null)
   // Exercise the reflection blur, shadow depth and post-processing passes during load.
   // Rendering the composer offscreen keeps the play camera out of the menu cutaway.
-  const clippedProps: T.Mesh[] = []
-  scene.traverse(node => {
-    if (node instanceof T.Mesh && node.frustumCulled && node.material.clippingPlanes?.length) {
-      clippedProps.push(node)
-      node.frustumCulled = false
-    }
-  })
+  // Nothing is culled in this frame, so every vertex buffer (and clipped prop program) is
+  // uploaded now instead of on the first look-around or gun raise, where uploads cost 40-90 ms frames.
+  const unculled = uncullAll(scene, gun.scene)
   if (quality.glow === 'off') {
     // Both framebuffer transforms are used on Low: recursive views are linear,
     // while the main camera and viewmodel write directly to the sRGB canvas.
@@ -1107,7 +1113,64 @@ async function start(level: Chamber, advanceToPlay = false, loaded?: Awaited<Ret
   composer.renderToScreen = false
   drawPlayFrame(0, performance.now())
   composer.renderToScreen = true
-  for (const mesh of clippedProps) mesh.frustumCulled = true
+  for (const node of unculled) node.frustumCulled = true
+  // Exterior biome GLBs (Ch 04, Ch 07) stream in after the warm-up above. Prepare them in the
+  // background with the play-mode fog, lights and target, or the first glance at them stalls on
+  // shader linking and texture uploads.
+  if (spaceDome?.loaded) void spaceDome.loaded.then(() => {
+    if (listeners.signal.aborted) return
+    const playing = mode === 'play', previous = r.getRenderTarget()
+    if (!playing) {
+      atmosphere.show(true)
+      spaceDome.setPlayMode(true)
+    }
+    try {
+      scene.traverse(node => {
+        if (!(node instanceof T.Mesh)) return
+        for (const material of [node.material].flat())
+          for (const value of Object.values(material)) if (value instanceof T.Texture) r.initTexture(value)
+      })
+      r.setRenderTarget(composer.readBuffer)
+      const linking = [r.compileAsync(scene, eye)]
+      if (quality.glow === 'off') {
+        r.setRenderTarget(null)
+        linking.push(r.compileAsync(scene, eye))
+      }
+      return Promise.all(linking)
+    } finally {
+      r.setRenderTarget(previous)
+      if (!playing) {
+        atmosphere.show(false)
+        spaceDome.setPlayMode(false)
+      }
+    }
+  }).then(() => {
+    if (listeners.signal.aborted) return
+    // With the programs linked, one unculled 1x1 draw uploads the streamed vertex buffers.
+    const playing = mode === 'play', previous = r.getRenderTarget()
+    const upload = new T.WebGLRenderTarget(1, 1, { type: rtBase.type })
+    const { autoUpdate, needsUpdate } = r.shadowMap
+    const unculled = uncullAll(scene)
+    if (!playing) {
+      atmosphere.show(true)
+      spaceDome.setPlayMode(true)
+    }
+    try {
+      r.shadowMap.autoUpdate = r.shadowMap.needsUpdate = false
+      r.setRenderTarget(upload)
+      r.render(scene, eye)
+    } finally {
+      for (const node of unculled) node.frustumCulled = true
+      r.shadowMap.autoUpdate = autoUpdate
+      r.shadowMap.needsUpdate = needsUpdate
+      r.setRenderTarget(previous)
+      upload.dispose()
+      if (!playing) {
+        atmosphere.show(false)
+        spaceDome.setPlayMode(false)
+      }
+    }
+  }).catch(err => console.warn('Biome warm-up skipped:', err))
   if (advanceToPlay && (touchMode || document.pointerLockElement === ui.app)) {
     audio.unlock()
     hasPlayed = true

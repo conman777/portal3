@@ -63,3 +63,18 @@ it('reduces main resolution only after sustained overload at the lowest auto tie
   expect(ratio4k).toBeLessThan(1.0)
   expect(3694 * 2031 * ratio4k * ratio4k).toBeLessThanOrEqual(3_700_500)
 })
+
+it('backs off re-promoting auto to a tier that keeps overloading instead of oscillating', async () => {
+  vi.resetModules()
+  const quality = await import('../src/scene/quality')
+  quality.setQualityPreference('high')
+  quality.setQualityPreference('auto')
+  // A device that holds 60 fps on High but drops to ~40 fps on Ultra.
+  const events: string[] = []
+  const stop = quality.subscribeQuality(tier => events.push(tier))
+  for (let i = 0; i < 20000; i++) quality.sampleQualityFrame(quality.getActiveQualityTier() === 'ultra' ? 25 : 16)
+  stop()
+  expect(events.slice(0, 3)).toEqual(['ultra', 'high', 'ultra'])
+  // Each reconfiguration reallocates shadow maps and render targets; this used to switch 47 times.
+  expect(events.length).toBeLessThanOrEqual(12)
+})
