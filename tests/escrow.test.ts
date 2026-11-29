@@ -7,6 +7,10 @@ import { controls, expectPocketed, v } from './advanced-input'
 import { cross, enterBooth, expectOccluded, trials } from './singularity-input'
 
 beforeAll(() => R.init())
+// Shots only see the world after a physics step has built the query pipeline.
+function settleQueries(sim: ChamberPhysics) {
+  controls(sim).wait(0.25)
+}
 it.each(trials)('returns the deposit with $bank banked at $offset', ({ bank, offset }) => {
   const sim = new ChamberPhysics(chamber22)
   try {
@@ -115,6 +119,7 @@ it('blocks a crouching subject at the shutter and returns an early vault visitor
 it('keeps service-floor shots and diagonal booth shots within the modeled sightlines', () => {
   const sim = new ChamberPhysics(chamber22)
   try {
+    settleQueries(sim)
     expectOccluded(sim, ['VAULT', 'INSPECTION'], [0.5, 4, 8, 12, 15.4], 1, [4.5, 6, 7, 10, 13, 16.5])
     expectOccluded(sim, ['INLET', 'INSPECTION'], [10.35, 12, 13.5, 15.3], 5, [4.9, 6, 7.5, 9.65])
   } finally {
@@ -150,6 +155,66 @@ it('recovers a prism dispatched to the personnel portal through the local return
     expect(sim.held).toBe(false)
     expect(sim.buttons.get('DEPOSIT')).toBe(true)
     expect(sim.doors.get('sight-shutter')).toBe(1)
+  } finally {
+    sim.world.free()
+  }
+})
+
+it.each([0.3, 0.8, 1.5, 2.5, 4])(
+  'recalls a prism dispatched for %ss and reopens the shutter',
+  (seconds) => {
+    const sim = new ChamberPhysics(chamber22)
+    try {
+      const { wait, walk, press, tick } = controls(sim)
+      wait(1)
+      walk(3, 7)
+      press('DISPATCH')
+      wait(seconds)
+      // 0.3 s halts the prism at the tray lip, where it can perch on the rim of DEPOSIT.
+      expect(sim.cube.translation().x).toBeLessThan(seconds < 0.5 ? 10.5 : 10)
+      press('DISPATCH')
+      // The undelivered prism must never stay on the tray off the button: it fizzles in the
+      // return field below the drop, or in the lip field if it perched at the edge.
+      let fizzled = false
+      for (let i = 0; i < 360 && !fizzled; i++) {
+        tick()
+        fizzled = sim.fizzles.some((f) => f.x < 10.5 && f.z < 4)
+      }
+      expect(fizzled).toBe(true)
+      wait(3)
+      expect(sim.buttons.get('DEPOSIT')).toBe(true)
+      expect(sim.doors.get('sight-shutter')).toBe(1)
+    } finally {
+      sim.world.free()
+    }
+  },
+)
+
+it('leaves no tray surface off the deposit button where a recalled prism can strand', () => {
+  const tray = chamber22.walls.find((w) => w.id === 'escrow-tray')!
+  const deposit = chamber22.buttons.find((b) => b.id === 'DEPOSIT')!
+  const field = chamber22.fizzlers.find((f) => f.id === 'return-field')!
+  const west = tray.center[0] - tray.size[0] / 2
+  // Any prism whose centre is over the tray is on DEPOSIT; anything west of the lip falls.
+  expect(west + 1e-9).toBeGreaterThanOrEqual(deposit.center[0] - deposit.radius)
+  // The rotated return field spans its local Y along world X, from the INLET wall to the lip.
+  expect(field.center[0] - field.size[1] / 2).toBeLessThanOrEqual(0)
+  expect(field.center[0] + field.size[1] / 2).toBeGreaterThanOrEqual(west - 1e-9)
+})
+
+it('occludes INLET from every reachable booth eye after the tray trim', () => {
+  const sim = new ChamberPhysics(chamber22)
+  try {
+    settleQueries(sim)
+    // Non-vacuity: the same probe sees VAULT through the open shutter from the booth.
+    expect(sim.doors.get('sight-shutter')).toBe(1)
+    sim.player.setTranslation(v(13, 5.9, 7), true)
+    const vault = chamber22.panels.find((p) => p.id === 'VAULT')!
+    expect(sim.shoot('blue', v(...vault.origin).sub(sim.eye()).normalize())).toBe(true)
+    sim.clearPortals()
+    const xs = Array.from({ length: 12 }, (_, i) => 10.35 + i * 0.48)
+    const zs = Array.from({ length: 12 }, (_, i) => 4.33 + i * 0.48)
+    expectOccluded(sim, ['INLET'], xs, 5, zs)
   } finally {
     sim.world.free()
   }
