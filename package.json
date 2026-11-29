@@ -5,11 +5,13 @@
   "type": "module",
   "scripts": {
     "dev": "vite",
-    "build": "tsc --noEmit && vite build",
+    "build": "tsc --noEmit && tsc --noEmit -p tsconfig.api.json && vite build",
     "preview": "vite preview",
     "test": "vitest run",
     "bake:assets": "node --experimental-strip-types scripts/blender/bake.mjs",
-    "benchmark:chamber10": "node tests/benchmark-chamber10.mjs"
+    "benchmark:chamber10": "node tests/benchmark-chamber10.mjs",
+    "reports:pull": "node scripts/pull-reports.mjs pull",
+    "reports:resolve": "node scripts/pull-reports.mjs resolve"
   },
   "dependencies": {
     "@dimforge/rapier3d-compat": "^0.19.3",
@@ -17,6 +19,7 @@
     "@fontsource/dm-sans": "^5.3.0",
     "@fontsource/ibm-plex-mono": "^5.3.0",
     "@vercel/analytics": "^2.0.1",
+    "@vercel/blob": "^2.9.0",
     "@vercel/speed-insights": "^2.1.1",
     "three": "^0.181.0"
   },
@@ -25,6 +28,7 @@
     "@gltf-transform/extensions": "^4.5.1",
     "@gltf-transform/functions": "^4.5.1",
     "@types/three": "^0.181.0",
+    "@vercel/node": "^34.0.0",
     "linkedom": "^0.18.15",
     "meshoptimizer": "^1.3.0",
     "sharp": "^0.35.5",

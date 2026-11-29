@@ -1,4 +1,7 @@
-import { defineConfig, type Plugin } from 'vite'
+import { defineConfig, loadEnv, type Plugin } from 'vite'
+import { BlobStore } from './api/_lib/blob-store'
+import { leaderboardDevMiddleware } from './api/_lib/dev-middleware'
+import { FileStore } from './api/_lib/file-store'
 import { existsSync, mkdirSync, readdirSync, readFileSync, unlinkSync, writeFileSync } from 'node:fs'
 import { join, resolve } from 'node:path'
 
@@ -25,7 +28,7 @@ function bugReportApi(): Plugin {
     if (!existsSync(reportsDir)) return 'R-001'
     let max = 0
     for (const file of readdirSync(reportsDir)) {
-      const m = file.match(/^R-(\d+)\.(?:json|png)$/)
+      const m = file.match(/^R-(\d+)\.(?:json|png|jpg)$/)
       if (m) max = Math.max(max, Number(m[1]))
     }
     return 'R-' + String(max + 1).padStart(3, '0')
@@ -76,10 +79,11 @@ function bugReportApi(): Plugin {
               mkdirSync(reportsDir, { recursive: true })
               const id = nextReportId()
               let screenshotFile: string | null = null
-              if (typeof payload.screenshot === 'string' && payload.screenshot.startsWith('data:image/png;base64,')) {
-                const raw = Buffer.from(payload.screenshot.slice('data:image/png;base64,'.length), 'base64')
-                screenshotFile = `reports/${id}.png`
-                writeFileSync(join(reportsDir, `${id}.png`), raw)
+              const shot = typeof payload.screenshot === 'string' ? payload.screenshot.match(/^data:image\/(png|jpeg);base64,(.+)$/) : null
+              if (shot) {
+                const ext = shot[1] === 'jpeg' ? 'jpg' : 'png'
+                screenshotFile = `reports/${id}.${ext}`
+                writeFileSync(join(reportsDir, `${id}.${ext}`), Buffer.from(shot[2], 'base64'))
               }
               const record = {
                 id,
@@ -88,6 +92,8 @@ function bugReportApi(): Plugin {
                 summary: payload.summary ?? '',
                 note: typeof payload.snapshot.note === 'string' ? payload.snapshot.note : '',
                 replayCode: payload.replayCode ?? '',
+                reporterName: typeof payload.reporterName === 'string' ? payload.reporterName.slice(0, 28) : null,
+                xHandle: typeof payload.xHandle === 'string' ? payload.xHandle.slice(0, 15) : null,
                 screenshotFile,
                 snapshot: payload.snapshot,
                 trail: payload.trail ?? { samples: [], events: [] },
@@ -105,7 +111,7 @@ function bugReportApi(): Plugin {
         const idMatch = url.pathname.match(/^\/(R-\d+)$/)
         if (method === 'DELETE' && idMatch) {
           const id = idMatch[1]
-          for (const ext of ['.json', '.png']) {
+          for (const ext of ['.json', '.png', '.jpg']) {
             const p = join(reportsDir, id + ext)
             if (existsSync(p)) unlinkSync(p)
           }
@@ -118,11 +124,27 @@ function bugReportApi(): Plugin {
   }
 }
 
-export default defineConfig({
+/**
+ * Dev mirror of api/leaderboard.ts. Uses a local JSON store (.local-data/) so dev play never writes to the
+ * production leaderboard; set FOLDLINE_DEV_BLOB=1 to hit the real private Blob store from .env.local instead.
+ */
+function leaderboardApi(mode: string): Plugin {
+  return {
+    name: 'foldline-leaderboard-api',
+    configureServer(server) {
+      const env = loadEnv(mode, __dirname, '')
+      const useBlob = env.FOLDLINE_DEV_BLOB === '1' && !!env.BLOB_READ_WRITE_TOKEN
+      const store = useBlob ? new BlobStore(env.BLOB_READ_WRITE_TOKEN) : new FileStore(resolve(__dirname, '.local-data'))
+      server.middlewares.use('/api/leaderboard', leaderboardDevMiddleware(store))
+    },
+  }
+}
+
+export default defineConfig(({ mode }) => ({
   base: './',
-  plugins: [bugReportApi()],
+  plugins: [bugReportApi(), leaderboardApi(mode)],
   server: {
     host: true,
     allowedHosts: true,
   },
-})
+}))

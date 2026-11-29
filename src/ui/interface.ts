@@ -11,6 +11,7 @@ import {
   type QualityTier,
 } from '../scene/quality'
 import { foldlineMark } from './mark'
+import { mountLeaderboard, PODIUM_ICON } from './leaderboard'
 
 /** Short mechanic tag shown on chamber cards and the completion ledger. */
 const mechanic: Record<string, string> = {
@@ -198,6 +199,7 @@ export function makeUI(l: Chamber) {
       .map((c) => `<i data-track="${trackOf(c)}"${c.id === l.id ? ' data-now' : ''}${solved(c) ? ' data-done' : ''}></i>`)
       .join('')}</span></div>
     <div class="m-tools">
+      <button type="button" id="lb-open" class="m-lb" aria-haspopup="dialog" aria-controls="lb-modal" title="Leaderboard &amp; profile (optional)">${PODIUM_ICON}<span class="m-lb-name">Leaderboard</span><span class="m-lb-badge" hidden></span></button>
       <div class="m-legend">
         <button type="button" id="legendary-toggle" aria-pressed="${legendaryEnabled()}" aria-describedby="m-legend-tip" title="${legendaryNote}"><span class="m-legend-gem" aria-hidden="true"></span><span class="m-legend-name">Legendary<span> mode</span></span><span class="m-legend-state" aria-hidden="true"><span class="m-on">On</span><span class="m-off">Off</span></span></button>
         <div class="m-legend-tip" id="m-legend-tip" role="tooltip"><strong>◆ Legendary mode</strong><span><b>100</b> HP health bar</span><span><b>${par}</b> par timer · Chamber ${l.number}</span><em>Lasers, grills and hard landings cost health. Clear before the clock runs out.</em></div>
@@ -317,6 +319,7 @@ export function makeUI(l: Chamber) {
   }
   bindQuality(app)
   bindSectors(app)
+  mountLeaderboard(app)
   return {
     app,
     drawPlan, drawLegendary, legendaryToggle,

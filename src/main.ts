@@ -1,5 +1,5 @@
 import { getActiveQualityTier, getQualityPixelRatio, getQualityPreference, QUALITY_CONFIGS, resetQualitySample, sampleQualityFrame, subscribeQuality } from './scene/quality'
-import { buildGitHubIssueUrl, copyTextReliable, decodeBugReport, deleteBugReport, downloadScreenshot, encodeBugReport, fetchOpenReports, formatReportSummary, getRecentErrors, installErrorTracker, round, submitBugReport, type BugReportSnapshot, type ReportTrail, type TrailEvent, type TrailSample } from './ui/report'
+import { buildGitHubIssueUrl, compressScreenshot, copyTextReliable, decodeBugReport, deleteBugReport, downloadScreenshot, encodeBugReport, fetchOpenReports, formatReportSummary, getRecentErrors, installErrorTracker, round, submitBugReport, type BugReportSnapshot, type ReportTrail, type TrailEvent, type TrailSample } from './ui/report'
 import * as T from 'three'
 import { RoomEnvironment } from 'three/examples/jsm/environments/RoomEnvironment.js'
 import { EffectComposer } from 'three/examples/jsm/postprocessing/EffectComposer.js'
@@ -16,6 +16,8 @@ import type { Chamber } from './levels/schema'
 import { chambers, chamberShortcut, nextChamber } from './levels/registry'
 import { LegendaryState, getLegendaryTimeLimit, legendaryEnabled, legendaryTime, recordLegendaryClear, setLegendaryEnabled } from './ui/legendary'
 import { makeUI } from './ui/interface'
+import { closeLeaderboard, isLeaderboardOpen } from './ui/leaderboard'
+import { recordChamberClear, syncLeaderboard } from './ui/progress'
 import { createTouchControls, isTouchCapable } from './ui/touch'
 import { Synth } from './audio/synth'
 import { ChamberPhysics, RUN_SPEED, SPRINT_SPEED, STEP } from './physics/chamber'
@@ -236,6 +238,8 @@ async function start(level: Chamber, advanceToPlay = false, loaded?: Awaited<Ret
     jump = false,
     acc = 0,
     prev = performance.now(),
+    /** Play-mode time of the current attempt (ms): paused in menu/plan/report, restarted by reset(). */
+    runMs = 0,
     feedbackUntil = 0,
     nextBurnAudio = 0
   const keys = new Set<string>(),
@@ -536,6 +540,7 @@ async function start(level: Chamber, advanceToPlay = false, loaded?: Awaited<Ret
     sim.world.free()
     sim = new ChamberPhysics(level)
     stride = bob = dip = dipVelocity = cameraOffset = previousOffset = roll = 0
+    runMs = 0
     gun.draw()
     atmosphere.reset()
     shots.update(1)
@@ -756,17 +761,7 @@ async function start(level: Chamber, advanceToPlay = false, loaded?: Awaited<Ret
     try {
       if (mode === 'play') drawPlayFrame(0, performance.now())
       else if (mode === 'menu' || mode === 'complete') r.render(scene, mode === 'menu' ? iso : eye)
-      const src = r.domElement
-      const maxW = 1280
-      if (src.width > maxW) {
-        const scale = maxW / src.width
-        const c = document.createElement('canvas')
-        c.width = maxW
-        c.height = Math.max(1, Math.round(src.height * scale))
-        c.getContext('2d')?.drawImage(src, 0, 0, c.width, c.height)
-        return c.toDataURL('image/png')
-      }
-      return src.toDataURL('image/png')
+      return compressScreenshot(r.domElement)
     } catch {
       return null
     }
@@ -831,7 +826,7 @@ async function start(level: Chamber, advanceToPlay = false, loaded?: Awaited<Ret
         reportStatus.append(document.createTextNode(' · '))
         const shotLink = document.createElement('a')
         shotLink.href = '#'
-        shotLink.textContent = 'Download screenshot (.png)'
+        shotLink.textContent = 'Download screenshot'
         shotLink.onclick = (e) => {
           e.preventDefault()
           downloadScreenshot(screenshot, snapshot.num)
@@ -855,7 +850,10 @@ async function start(level: Chamber, advanceToPlay = false, loaded?: Awaited<Ret
     if (res.ok) {
       localReportApi = true
       reportStatus.className = 'report-status'
-      reportStatus.textContent = `✓ Saved as ${res.id} (${res.openCount} open in queue) — come back to chat anytime and ask me to check your reports!`
+      // R-xxx ids come from the local dev queue; production (Vercel) reports are V-… and seen by players.
+      reportStatus.textContent = res.id.startsWith('R-')
+        ? `✓ Saved as ${res.id} (${res.openCount} open in queue) — come back to chat anytime and ask me to check your reports!`
+        : `✓ Report ${res.id} sent — thanks! The Foldline team will take a look.`
       reportStatus.hidden = false
       reportSubmit.textContent = `✓ Saved ${res.id}`
       void refreshOpenQueue()
@@ -934,6 +932,13 @@ async function start(level: Chamber, advanceToPlay = false, loaded?: Awaited<Ret
     'keydown',
     (e) => {
       if (transferring) return
+      if (isLeaderboardOpen()) {
+        if (e.code === 'Escape') {
+          e.preventDefault()
+          closeLeaderboard()
+        }
+        return
+      }
       if (reportOpen) {
         if (e.code === 'Escape') {
           e.preventDefault()
@@ -1249,6 +1254,7 @@ async function start(level: Chamber, advanceToPlay = false, loaded?: Awaited<Ret
       if (elapsed > 0 && elapsed < 250) avgFps = avgFps * 0.9 + (1000 / elapsed) * 0.1
       recordTrailSample(now)
       sampleQualityFrame(elapsed)
+      runMs += Math.min(Math.max(0, elapsed), 250)
       acc += dt
       if (legendary?.step(0, { mode }, Math.max(0, elapsed / 1000)) === 'timeout') {
         reset()
@@ -1398,6 +1404,9 @@ async function start(level: Chamber, advanceToPlay = false, loaded?: Awaited<Ret
         }
         if (sim.complete) {
           sessionStorage.setItem('aperture.solved.' + level.id, '1')
+          // Best clear times persist locally; they only leave the device if the player joined the leaderboard.
+          recordChamberClear(level.id, runMs, !!legendary)
+          void syncLeaderboard()
           let result: string | undefined
           if (legendary) {
             recordLegendaryClear(level.id)
@@ -1449,3 +1458,5 @@ function showError(err: unknown) {
     'This chamber requires a browser with WebGL 2 and WebAssembly enabled.'
 }
 void start(selectedLevel()).catch(showError)
+// Catch up any clears made while offline (no-op unless the player opted into the leaderboard).
+void syncLeaderboard()

@@ -1,4 +1,5 @@
 import type { QualityPreference, QualityTier } from '../scene/quality'
+import { getJoinedProfile } from './progress'
 
 export type Vec3Tuple = [number, number, number]
 
@@ -151,6 +152,32 @@ export interface SavedReportItem {
   chamber: string
 }
 
+/** Credit the report to the player's leaderboard profile, only if they opted in. */
+function reporter(): { reporterName?: string; xHandle?: string } {
+  const p = getJoinedProfile()
+  if (!p) return {}
+  return p.xHandle ? { reporterName: p.displayName, xHandle: p.xHandle } : { reporterName: p.displayName }
+}
+
+/**
+ * Downscale (max 1440px wide) and JPEG-encode a frame so ultrawide / high-DPI captures stay far below
+ * Vercel's 4.5 MB request limit. The WebGL canvas is transparent in the menu, so composite onto an opaque fill.
+ */
+export function compressScreenshot(src: HTMLCanvasElement, maxWidth = 1440, quality = 0.82, fill = '#0a0c0d'): string | null {
+  if (!src.width || !src.height) return null
+  const scale = Math.min(1, maxWidth / src.width)
+  const c = document.createElement('canvas')
+  c.width = Math.max(1, Math.round(src.width * scale))
+  c.height = Math.max(1, Math.round(src.height * scale))
+  const ctx = c.getContext('2d')
+  if (!ctx) return null
+  ctx.fillStyle = fill
+  ctx.fillRect(0, 0, c.width, c.height)
+  ctx.drawImage(src, 0, 0, c.width, c.height)
+  const out = c.toDataURL('image/jpeg', quality)
+  return out.startsWith('data:image/jpeg') ? out : c.toDataURL('image/png')
+}
+
 export async function submitBugReport(
   snapshot: BugReportSnapshot,
   screenshot: string | null,
@@ -166,6 +193,7 @@ export async function submitBugReport(
         screenshot,
         snapshot,
         trail,
+        ...reporter(),
       }),
     })
     if (!res.ok) return { ok: false }
@@ -244,7 +272,7 @@ export function buildGitHubIssueUrl(snapshot: BugReportSnapshot, pageHref?: stri
     code,
     '```',
     '',
-    `> _Tip: Click "Download screenshot (.png)" in the game and drag & drop it here if helpful._`,
+    `> _Tip: Click "Download screenshot" in the game and drag & drop it here if helpful._`,
   )
 
   const params = new URLSearchParams({
@@ -258,7 +286,7 @@ export function buildGitHubIssueUrl(snapshot: BugReportSnapshot, pageHref?: stri
 export function downloadScreenshot(dataUrl: string, chamberNum: string) {
   const a = document.createElement('a')
   a.href = dataUrl
-  a.download = `foldline-ch${chamberNum}-bug.png`
+  a.download = `foldline-ch${chamberNum}-bug.${dataUrl.startsWith('data:image/jpeg') ? 'jpg' : 'png'}`
   document.body.appendChild(a)
   a.click()
   a.remove()
