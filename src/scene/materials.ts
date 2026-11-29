@@ -75,7 +75,7 @@ let hazardStripeMap: T.CanvasTexture | null = null
 function getHazardStripeMap() {
   if (hazardStripeMap) return hazardStripeMap
   hazardStripeMap = texture((c, w, h) => {
-    // Weathered industrial Aperture safety caution tape: deep amber-ochre & dark charcoal chevrons
+    // Weathered industrial Foldline safety caution tape: deep amber-ochre & dark charcoal chevrons
     // framed by dark steel border lines with subtle painted scuffs.
     c.fillStyle = '#1e2224'
     c.fillRect(0, 0, w, h)

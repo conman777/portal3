@@ -766,7 +766,7 @@ function exteriorRingPositions(
 }
 
 /**
- * Chamber 04 (The Span) — Blender-Sculpted & Cycles-Baked Aperture Botanical Courtyard.
+ * Chamber 04 (The Span) — Blender-Sculpted & Cycles-Baked Foldline Botanical Courtyard.
  * Loads the real Cycles-baked PBR + GI/AO lightmapped courtyard GLB (public/assets/biome-garden-ch04.glb)
  * paired with a golden-hour sunlit sky dome overhead and drifting golden pollen motes.
  */

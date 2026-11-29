@@ -3,6 +3,7 @@ import { RoundedBoxGeometry } from 'three/examples/jsm/geometries/RoundedBoxGeom
 import type { Chamber } from '../levels/schema'
 import { observationBay } from './observation'
 import { metal, texture } from './materials'
+import { FOLDLINE_MARK_PATH } from '../ui/mark'
 
 // Each stencil occupies a 64-unit square on the printed hazard strip.
 const stencils = {
@@ -41,14 +42,12 @@ function signFace(l: Chamber) {
     const ink = '#18201f'
     c.fillStyle = ink
     c.save()
-    c.translate(62, 60)
-    for (let j = 0; j < 8; j++) {
-      c.rotate(Math.PI / 4)
-      c.fill(new Path2D('M-3 -27L16 -21 5 -6 -9 -10Z'))
-    }
+    c.translate(35, 33)
+    c.scale(1.35, 1.35)
+    c.fill(new Path2D(FOLDLINE_MARK_PATH), 'evenodd')
     c.restore()
     c.font = 'bold 31px "Barlow Condensed", sans-serif'
-    c.fillText('APERTURE LABORATORIES', 103, 71)
+    c.fillText('FOLDLINE INSTITUTE', 103, 71)
     c.fillRect(36, 99, 440, 4)
     c.font = '700 355px "Barlow Condensed", sans-serif'
     c.fillText(l.number, 22, 378)
@@ -84,7 +83,7 @@ function signFace(l: Chamber) {
     })
     c.fillRect(36, 693, 440, 2)
     c.font = '18px monospace'
-    c.fillText('ENRICHMENT CENTER', 36, 730)
+    c.fillText('SPATIAL DIVISION', 36, 730)
     c.fillText('TC / ' + l.number, 395, 730)
   }, 512, 768)
 }

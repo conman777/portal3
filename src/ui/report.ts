@@ -235,7 +235,7 @@ export function buildGitHubIssueUrl(snapshot: BugReportSnapshot, pageHref?: stri
     lines.push(`- **Errors:** ${snapshot.errs.map((e) => `\`${e}\``).join('; ')}`)
   }
   if (replayUrl) {
-    lines.push('', `### Instant Replay Link`, `[Jump straight to this spot in Portal 3](${replayUrl})`)
+    lines.push('', `### Instant Replay Link`, `[Jump straight to this spot in Foldline](${replayUrl})`)
   }
   lines.push(
     '',
@@ -258,7 +258,7 @@ export function buildGitHubIssueUrl(snapshot: BugReportSnapshot, pageHref?: stri
 export function downloadScreenshot(dataUrl: string, chamberNum: string) {
   const a = document.createElement('a')
   a.href = dataUrl
-  a.download = `portal3-ch${chamberNum}-bug.png`
+  a.download = `foldline-ch${chamberNum}-bug.png`
   document.body.appendChild(a)
   a.click()
   a.remove()

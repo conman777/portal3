@@ -18,8 +18,8 @@ export function blueprint(host: HTMLElement, l: Chamber) {
   host.innerHTML = `<header class="sheet-head">
       <div class="sheet-title"><div class="kicker"><b></b> CHAMBER ${l.number} / TECHNICAL DRAWING</div><h2>Chamber blueprint</h2></div>
       <dl class="title-block">
-        <div><dt>Project</dt><dd>Enrichment Course</dd></div>
-        <div><dt>Drawing no.</dt><dd>APX-TC-${l.number}</dd></div>
+        <div><dt>Project</dt><dd>Foldline Course</dd></div>
+        <div><dt>Drawing no.</dt><dd>FLX-TC-${l.number}</dd></div>
         <div class="wide"><dt>Chamber</dt><dd>${l.title}</dd></div>
         <div><dt>Envelope</dt><dd>${w0} × ${d0} × ${h0} M</dd></div>
         <div><dt>Scale</dt><dd>NTS</dd></div>

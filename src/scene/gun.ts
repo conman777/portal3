@@ -1,4 +1,86 @@
 import * as T from 'three'
+import { FOLDLINE_MARK_POLYGONS } from '../ui/mark'
+
+/**
+ * The baked portal-gun asset carries a legacy inlaid emblem (`MakerMark`). Rebuild
+ * that inlay at runtime as the Foldline mark, conforming to the same curved shell,
+ * without touching the baked .glb. The shell under the old inlay is recovered by a
+ * least-squares quadratic height field over its vertices.
+ */
+function foldlineInlay(mesh: T.Mesh) {
+  const old = mesh.geometry
+  const pos = old.getAttribute('position'), nrm = old.getAttribute('normal')
+  const center = new T.Vector3(), normal = new T.Vector3(), v = new T.Vector3()
+  for (let i = 0; i < pos.count; i++) {
+    center.add(v.fromBufferAttribute(pos, i))
+    normal.add(v.fromBufferAttribute(nrm, i))
+  }
+  center.divideScalar(pos.count)
+  normal.normalize()
+  // Align the mark with the barrel axis (+Z) projected onto the inlay plane.
+  const u = new T.Vector3(0, 0, 1).projectOnPlane(normal).normalize()
+  const w = new T.Vector3().crossVectors(normal, u)
+  const local = Array.from({ length: pos.count }, (_, i) => {
+    v.fromBufferAttribute(pos, i).sub(center)
+    return [v.dot(u), v.dot(w), v.dot(normal)]
+  })
+  // Fit h(x, y) = a + bx + cy + dx² + exy + fy² via normal equations.
+  const terms = (x: number, y: number) => [1, x, y, x * x, x * y, y * y]
+  const A = Array.from({ length: 6 }, () => new Array(7).fill(0))
+  for (const [x, y, h] of local) {
+    const t = terms(x, y)
+    for (let r = 0; r < 6; r++) {
+      for (let c = 0; c < 6; c++) A[r][c] += t[r] * t[c]
+      A[r][6] += t[r] * h
+    }
+  }
+  for (let col = 0; col < 6; col++) {
+    let pivot = col
+    for (let r = col + 1; r < 6; r++) if (Math.abs(A[r][col]) > Math.abs(A[pivot][col])) pivot = r
+    ;[A[col], A[pivot]] = [A[pivot], A[col]]
+    for (let r = 0; r < 6; r++) {
+      if (r === col || !A[col][col]) continue
+      const f = A[r][col] / A[col][col]
+      for (let c = col; c < 7; c++) A[r][c] -= f * A[col][c]
+    }
+  }
+  const coef = A.map((row, i) => (row[i] ? row[6] / row[i] : 0))
+  const height = (x: number, y: number) => terms(x, y).reduce((sum, t, i) => sum + t * coef[i], 0)
+  const scale = 0.0008, lift = 0.0001, steps = 6
+  const out: number[] = []
+  const at = (px: number, py: number) => {
+    // Quarter-turn offset so the mark reads square to the viewer, like the masthead.
+    const dx = (px - 20) * scale, dy = (20 - py) * scale
+    const x = (dx - dy) * Math.SQRT1_2, y = (dx + dy) * Math.SQRT1_2
+    return center.clone().addScaledVector(u, x).addScaledVector(w, y).addScaledVector(normal, height(x, y) + lift)
+  }
+  // Subdivide every triangle so the inlay follows the shell's curvature.
+  const tri = (a: number[], b: number[], c: number[]) => {
+    for (let i = 0; i < steps; i++)
+      for (let j = 0; j < steps - i; j++) {
+        const p = (ii: number, jj: number) => {
+          const s1 = ii / steps, s2 = jj / steps, s0 = 1 - s1 - s2
+          return at(a[0] * s0 + b[0] * s1 + c[0] * s2, a[1] * s0 + b[1] * s1 + c[1] * s2)
+        }
+        const faces = [[p(i, j), p(i + 1, j), p(i, j + 1)]]
+        if (i + j < steps - 1) faces.push([p(i + 1, j), p(i + 1, j + 1), p(i, j + 1)])
+        for (const [p0, p1, p2] of faces) {
+          const facing = new T.Vector3().crossVectors(p1.clone().sub(p0), p2.clone().sub(p0)).dot(normal) >= 0
+          for (const q of facing ? [p0, p1, p2] : [p0, p2, p1]) out.push(q.x, q.y, q.z)
+        }
+      }
+  }
+  for (const poly of FOLDLINE_MARK_POLYGONS)
+    for (let k = 1; k < poly.length - 1; k++) tri(poly[0], poly[k], poly[k + 1])
+  const geometry = new T.BufferGeometry()
+  geometry.setAttribute('position', new T.Float32BufferAttribute(out, 3))
+  geometry.computeVertexNormals()
+  geometry.computeBoundingSphere()
+  mesh.geometry = geometry
+  old.dispose()
+  // The new inlay carries no UVs, so it gets its own untextured graphite finish.
+  mesh.material = new T.MeshStandardMaterial({ name: 'Foldline inlay', color: 0x15191a, metalness: 0.55, roughness: 0.42 })
+}
 
 export function makeGun(environment: T.Texture, gun: T.Group, samples: number[][]) {
   const scene = new T.Scene(),
@@ -78,6 +160,12 @@ export function makeGun(environment: T.Texture, gun: T.Group, samples: number[][
       material.clearcoatRoughness = 0.18
     }
   })
+  const inlay = gun.getObjectByName('MakerMark')
+  // The gun asset is reused across chamber transfers; rebuild the inlay only once.
+  if (inlay instanceof T.Mesh && !inlay.userData.foldline) {
+    foldlineInlay(inlay)
+    inlay.userData.foldline = true
+  }
   const mouth = gun.getObjectByName('MuzzleSocket')!
   const barrel = ['Nozzle','MuzzleLip','Aperture','Bore','MuzzleSocket'].map(name => {
     const part = gun.getObjectByName(name)!

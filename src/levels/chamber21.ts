@@ -6,7 +6,7 @@ export const chamber21: Chamber = {
   ...shell,
   id: 'chamber21',
   number: '21',
-  title: 'The Aperture Gauntlet',
+  title: 'The Fold Gauntlet',
   difficulty: 'architect',
   brief:
     'Energize the staging span and launch with the first prism. Thread the gallery relays, then drop the second prism from the rising undertow to weight the Apex lock.',

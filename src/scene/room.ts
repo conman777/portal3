@@ -570,7 +570,7 @@ export function buildRoom(scene: T.Scene, l: Chamber, assets: Assets) {
     }
     return { door, leaves, lockLight, pocket }
   })
-  // Animated Aperture Antlines: dotted cyan strips that surge with directional amber pulses when powered.
+  // Animated Foldline antlines: dotted cyan strips that surge with directional amber pulses when powered.
   const wires = [...l.doors, ...l.fizzlers, ...(l.bridges ?? []), ...(l.funnels ?? [])].flatMap((d) =>
     (d.wires ?? []).map(({ points, buttonId, indicatorNormal }) => {
       const antlineMat = new T.ShaderMaterial({

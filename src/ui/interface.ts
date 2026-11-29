@@ -10,14 +10,7 @@ import {
   type QualityPreference,
   type QualityTier,
 } from '../scene/quality'
-
-const aperture =
-  '<svg class="logo" viewBox="0 0 40 40" aria-hidden="true">' +
-  Array.from(
-    { length: 8 },
-    (_, i) => '<path transform="rotate(' + i * 45 + ' 20 20)" d="M19 2 28 4 19.5 14 11 14Z"/>',
-  ).join('') +
-  '</svg>'
+import { foldlineMark } from './mark'
 
 /** Short mechanic tag shown on chamber cards and the completion ledger. */
 const mechanic: Record<string, string> = {
@@ -135,7 +128,7 @@ function bindQuality(root: HTMLElement) {
 /** Sector metadata: the five tracks of the course, in console order. */
 const sectors: { key: TrackKey; code: string; name: string; note: string }[] = [
   { key: 'standard', code: 'A·1', name: 'Standard', note: 'Core course · single-room fundamentals' },
-  { key: 'advanced', code: 'A·2', name: 'Advanced', note: 'Enrichment · momentum and beam control' },
+  { key: 'advanced', code: 'A·2', name: 'Advanced', note: 'Expanded · momentum and beam control' },
   { key: 'grandmaster', code: 'A·3', name: 'Grandmaster', note: 'Elite tier · chained mechanics' },
   { key: 'architect', code: 'B', name: 'Architect', note: 'Multi-room relay assemblies' },
   { key: 'singularity', code: 'C', name: 'Singularity', note: '15/10 difficulty · final sector' },
@@ -200,7 +193,7 @@ export function makeUI(l: Chamber) {
   }
   document.querySelector('#app')!.innerHTML = `
   <header class="m-bar">
-    <div class="m-brand">${aperture}<span class="m-brand-name">APERTURE<span>LABORATORIES</span></span><i class="m-brand-rule"></i><span class="m-division">Spatial Research Division</span></div>
+    <div class="m-brand">${foldlineMark}<span class="m-brand-name">FOLDLINE<span>INSTITUTE</span></span><i class="m-brand-rule"></i><span class="m-division">Spatial Research Division</span></div>
     <div class="m-progress" title="${loggedCount} of ${total} chambers logged this session"><span class="m-progress-text"><b>${loggedCount}</b> / ${total} <span>logged</span></span><span class="m-meter" aria-hidden="true">${chambers
       .map((c) => `<i data-track="${trackOf(c)}"${c.id === l.id ? ' data-now' : ''}${solved(c) ? ' data-done' : ''}></i>`)
       .join('')}</span></div>
@@ -249,7 +242,7 @@ export function makeUI(l: Chamber) {
         .join('')}
     </section>
   </div>
-  <footer class="m-foot"><span class="m-foot-org">Aperture Science <i>/</i> Enrichment Center</span><span class="m-foot-pos">Chamber ${index} of ${chambers.length} <i>/</i> ${sector.name} sector</span><span class="m-foot-keys"><span><kbd>[</kbd><kbd>]</kbd> Prev / next</span><span><kbd>1–0</kbd> Chambers 01–10</span><span><kbd>B</kbd> Bug report</span></span><span class="m-foot-status"><i></i>System online</span></footer>
+  <footer class="m-foot"><span class="m-foot-org">Foldline Institute <i>/</i> Spatial Division</span><span class="m-foot-pos">Chamber ${index} of ${chambers.length} <i>/</i> ${sector.name} sector</span><span class="m-foot-keys"><span><kbd>[</kbd><kbd>]</kbd> Prev / next</span><span><kbd>1–0</kbd> Chambers 01–10</span><span><kbd>B</kbd> Bug report</span></span><span class="m-foot-status"><i></i>System online</span></footer>
   <div class="hud"><div class="damage-edge" hidden></div>
     <aside class="legendary-hud" aria-label="Legendary run" hidden>
       <strong>◆ Legendary</strong>
@@ -260,7 +253,7 @@ export function makeUI(l: Chamber) {
   <div class="report-modal" id="report-modal" role="dialog" aria-modal="true" aria-label="Diagnostic bug report" hidden>
     <div class="report-card">
       <div class="report-head">
-        <span class="report-kicker"><b></b> APERTURE / BUG REPORT <span class="report-badge" id="report-badge" hidden></span></span>
+        <span class="report-kicker"><b></b> FOLDLINE / BUG REPORT <span class="report-badge" id="report-badge" hidden></span></span>
         <button type="button" id="report-x" class="report-x" aria-label="Close report">×</button>
       </div>
       <div class="report-preview-row">
@@ -289,9 +282,9 @@ export function makeUI(l: Chamber) {
   </div>
   <section class="complete" aria-label="Course complete">
     <div class="dossier">
-      <div class="kicker"><b></b> APERTURE LABORATORIES / COURSE ${l.number}</div>
+      <div class="kicker"><b></b> FOLDLINE INSTITUTE / COURSE ${l.number}</div>
       <h2>Course<br>complete<span>.</span></h2>
-      <p class="legendary-result" hidden></p><p class="dossier-note">All ${chambers.length} test protocols of the Enrichment Course have been logged${tally.length > 1 ? ` — ${tally.slice(0, -1).join(', ')} and ${tally[tally.length - 1]}` : ''}. Subject performance has been rated <b>satisfactory</b>.</p>
+      <p class="legendary-result" hidden></p><p class="dossier-note">All ${chambers.length} test protocols of the Foldline Course have been logged${tally.length > 1 ? ` — ${tally.slice(0, -1).join(', ')} and ${tally[tally.length - 1]}` : ''}. Subject performance has been rated <b>satisfactory</b>.</p>
       <ol class="ledger">${chambers
         .map(
           (c) =>
@@ -300,7 +293,7 @@ export function makeUI(l: Chamber) {
         .join('')}</ol>
       <div class="complete-actions"><button class="primary" id="replay">Replay chamber <kbd>R</kbd></button><button id="first-room" class="secondary">Return to Chamber 01</button></div>
     </div>
-    <div class="seal" aria-hidden="true">${aperture}<span>Certificate no. AS-${l.number}-${String(width * depth * height).padStart(4, '0')}</span></div>
+    <div class="seal" aria-hidden="true">${foldlineMark}<span>Certificate no. FL-${l.number}-${String(width * depth * height).padStart(4, '0')}</span></div>
   </section>`
   const app = document.querySelector<HTMLElement>('#app')!,
     sheet = document.querySelector<HTMLElement>('.sheet')!

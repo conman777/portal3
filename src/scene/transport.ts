@@ -153,7 +153,7 @@ export function transportFixtures(scene: T.Scene, level: Chamber, assets: Assets
       pitParts.push(beam)
     }
 
-    // Underwater Aperture lighting: recessed center-channel floor uplights placed strictly
+    // Underwater Foldline lighting: recessed center-channel floor uplights placed strictly
     // between structural tie beams (zero pipe/beam overlap) + submerged wall-mounted pool
     // floodlights + soft 3D volumetric light cones scattering through the water column.
     const pitSides: [number, number, number, number][] = []
@@ -277,7 +277,7 @@ export function transportFixtures(scene: T.Scene, level: Chamber, assets: Assets
         }
       }
 
-      // 2) Submerged wall-mounted Aperture pool floodlights shining inward across the pipes
+      // 2) Submerged wall-mounted Foldline pool floodlights shining inward across the pipes
       const wallFrameGeo = new T.BoxGeometry(0.68, 0.14, 0.04)
       const wallLensGeo = new T.PlaneGeometry(0.58, 0.085)
       const wallConeLen = Math.min(2.6, Math.min(spanX, spanZ) * 0.36)

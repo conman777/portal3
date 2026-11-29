@@ -51,7 +51,7 @@ const ready = R.init()
 let renderer: T.WebGLRenderer | undefined
 let touchMode = isTouchCapable()
 async function start(level: Chamber, advanceToPlay = false, loaded?: Awaited<ReturnType<typeof loadAssets>>) {
-  document.title = level.title + ' · Chamber ' + level.number
+  document.title = level.title + ' · Chamber ' + level.number + ' · FOLDLINE'
   const ui = makeUI(level)
   const newRun = () => legendaryEnabled() ? new LegendaryState(getLegendaryTimeLimit(level)) : undefined
   let legendary = newRun()
@@ -566,7 +566,7 @@ async function start(level: Chamber, advanceToPlay = false, loaded?: Awaited<Ret
     banner.className = 'transit'
     banner.setAttribute('role', 'status')
     const heading = document.createElement('small')
-    heading.textContent = result ?? 'APERTURE  /  CHAMBERLOCK TRANSIT'
+    heading.textContent = result ?? 'FOLDLINE  /  CHAMBERLOCK TRANSIT'
     const route = document.createElement('strong')
     route.textContent =
       'CHAMBER ' + level.number + ' → ' + destination.number + ' · ' + destination.title.toUpperCase()
