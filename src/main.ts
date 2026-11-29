@@ -29,8 +29,14 @@ import { dropperFeed } from './scene/dropper-feed'
 import { makeAvatar } from './scene/avatar'
 import { makeGun } from './scene/gun'
 import { box, metal, sharedSurface, texture } from './scene/materials'
+import { inject as injectAnalytics } from '@vercel/analytics'
+import { injectSpeedInsights } from '@vercel/speed-insights'
 
 installErrorTracker()
+if (import.meta.env.PROD && typeof window !== 'undefined') {
+  injectAnalytics()
+  injectSpeedInsights()
+}
 const reportFromUrl = () => {
   const raw = new URL(location.href).searchParams.get('report')
   return raw ? decodeBugReport(raw) : null
